@@ -28,7 +28,9 @@ export function BackupPanel({ db, onApply }: { db: PawDB; onApply: (next: PawDB)
           setMessage(`已下載完整備份（第 ${backup.schemaVersion} 版）。`)
         }}
       >下載完整備份</button>
-      <label>讀取備份檔
+      <p className="muted">讀取備份檔</p>
+      <label className="btn secondary file-pick">
+        選擇備份檔
         <input
           data-testid="import-backup"
           type="file"
