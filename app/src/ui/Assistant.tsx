@@ -51,7 +51,7 @@ export function Assistant({ initialQuestion = '' }: { initialQuestion?: string }
     `${active.name} 食緊咩藥？要注意咩？`,
     '近幾日呼吸率點？',
     '今個月便便幾多次',
-    '狗嘅心臘病有幾多種？',
+    '狗嘅心臟病有幾多種？',
     '佢而家張口呼吸，叫唔醒',
   ]
 

@@ -82,12 +82,13 @@ export function Health() {
       </form>
       <section className="card">
         <div className="chips">
-          {CHARTS.map((item) => <button key={item.type} type="button" onClick={() => setChart(item.type)}>{item.title}</button>)}
+          {CHARTS.map((item) => <button key={item.type} type="button" className={chart === item.type ? 'chip-on' : ''} onClick={() => setChart(item.type)}>{item.title}</button>)}
         </div>
-        <Trend title={chartSpec.title} unit={chartSpec.unit} points={points} testId={chartSpec.type === 'breath' ? 'breath-chart' : chartSpec.type === 'weight' ? 'weight-chart' : 'trend-chart'} />
+        <Trend embedded title={chartSpec.title} unit={chartSpec.unit} points={points} testId={chartSpec.type === 'breath' ? 'breath-chart' : chartSpec.type === 'weight' ? 'weight-chart' : 'trend-chart'} />
       </section>
       <section className="card print-sheet" data-testid="monitor-sheet">
         <div className="pet-head"><h2>每日監測表</h2><button className="btn secondary no-print" type="button" onClick={() => window.print()}>列印</button></div>
+        <div className="monitor-scroll">
         <table>
           <thead><tr><th>日期</th><th>早</th><th>夜</th><th>呼吸</th><th>便/尿</th><th>進食</th><th>事項</th></tr></thead>
           <tbody>
@@ -96,6 +97,7 @@ export function Health() {
             ))}
           </tbody>
         </table>
+        </div>
       </section>
       <section className="card stack">
         <h2>個案</h2>
@@ -131,10 +133,10 @@ export function Health() {
           <button className="btn secondary" type="button" onClick={() => window.print()}>列印</button>
           <button className="btn" type="button" onClick={() => window.open(`https://wa.me/?text=${encodeURIComponent(report)}`, '_blank', 'noopener')}>WhatsApp</button>
         </div>
-        <section className="card">
+        <div className="subsection">
           <h2>最近紀錄</h2>
           {logs.map((row) => <div className="log" key={row.id}><span>{row.date.slice(5)} {RECORD_LABEL[row.type] ?? row.type}</span><span>{row.value ?? ''} {row.unit ?? ''} {row.note ?? ''}</span></div>)}
-        </section>
+        </div>
       </section>
     </div>
   )

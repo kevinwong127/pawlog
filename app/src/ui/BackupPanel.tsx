@@ -6,6 +6,7 @@ export function BackupPanel({ db, onApply }: { db: PawDB; onApply: (next: PawDB)
   const [message, setMessage] = useState('')
   const [pending, setPending] = useState<PawDB | null>(null)
   const [confirmReplace, setConfirmReplace] = useState(false)
+  const [chosenName, setChosenName] = useState('')
   const real = realPetCount(db)
 
   return (
@@ -28,7 +29,9 @@ export function BackupPanel({ db, onApply }: { db: PawDB; onApply: (next: PawDB)
           setMessage(`已下載完整備份（第 ${backup.schemaVersion} 版）。`)
         }}
       >下載完整備份</button>
-      <label>讀取備份檔
+      <p className="muted">讀取備份檔</p>
+      <label className="btn secondary file-pick">
+        選擇備份檔
         <input
           data-testid="import-backup"
           type="file"
@@ -39,6 +42,7 @@ export function BackupPanel({ db, onApply }: { db: PawDB; onApply: (next: PawDB)
             setPending(null)
             setConfirmReplace(false)
             if (!file) return
+            setChosenName(file.name)
             const parsed = parseBackup(await file.text())
             if (!parsed.ok) {
               setMessage(parsed.reason)
@@ -49,6 +53,7 @@ export function BackupPanel({ db, onApply }: { db: PawDB; onApply: (next: PawDB)
           }}
         />
       </label>
+      <p className="muted">{chosenName ? `已選：${chosenName}` : '未選擇檔案'}</p>
       {pending ? (
         <div className="stack">
           <p>備份入面：{pending.pets.map((pet) => pet.name).join('、') || '冇寵物'}</p>

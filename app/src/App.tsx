@@ -97,9 +97,13 @@ export function App() {
   return (
     <main className="app">
       <span style={{ display: 'none' }}>{tick}</span>
-      <div className="row no-print">
+      <header className="mast no-print">
+        <div>
+          <p className="mast-kicker">智絆</p>
+          <p className="mast-title">PawLog</p>
+        </div>
         <button className="btn secondary" type="button" data-testid="open-search" onClick={() => setSearch(true)}>搜功能</button>
-      </div>
+      </header>
       {search ? <SearchSheet onClose={() => setSearch(false)} onOpen={(next) => { setTab(next); setSearch(false) }} /> : null}
       {tab === 'home' ? <Home notifyReady={notifyReady} onOpenMeds={() => setTab('profile')} /> : null}
       {tab === 'health' ? <Health /> : null}
