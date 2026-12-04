@@ -1,21 +1,30 @@
 import { useCallback, useEffect, useState } from 'react'
+import type { AppTab } from './lib/catalog'
 import { nextUpcoming, openDoseAlerts } from './lib/meds'
 import { readNotifyLog, registerWorker, scheduleUpcoming, setDueBadge, showMedNotification, notifyPermission, writeNotifyLog } from './lib/notify'
+import { decodeShare, type Snapshot } from './lib/share'
 import { saveAi } from './lib/storage'
 import { useStore } from './store'
 import { Assistant } from './ui/Assistant'
 import { Health } from './ui/Health'
 import { Home } from './ui/Home'
+import { Life } from './ui/Life'
+import { Money } from './ui/Money'
 import { Profile } from './ui/Profile'
+import { SearchSheet } from './ui/SearchSheet'
+import { ShareView } from './ui/ShareView'
 import { Welcome } from './ui/Welcome'
 
-type Tab = 'home' | 'health' | 'assistant' | 'profile'
+type Tab = AppTab
 
 export function App() {
   const { ok, db } = useStore()
   const [tab, setTab] = useState<Tab>('home')
   const [notifyReady, setNotifyReady] = useState(() => notifyPermission() === 'granted')
   const [tick, setTick] = useState(0)
+  const [search, setSearch] = useState(false)
+  const [share, setShare] = useState<Snapshot | null>(null)
+  const [draft, setDraft] = useState('')
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -27,6 +36,7 @@ export function App() {
       window.history.replaceState(null, '', window.location.pathname + (query ? `?${query}` : '') + window.location.hash)
     }
     registerWorker()
+    decodeShare(window.location.hash).then((found) => { if (found) setShare(found) })
   }, [])
 
   const scan = useCallback(async () => {
@@ -79,20 +89,30 @@ export function App() {
   if (!ok) {
     return <main className="app"><section className="banner alert">舊資料讀唔到。為免洗走你嘅寵物，我未有寫入任何嘢。請備份呢個瀏覽器嘅資料之後再試。</section></main>
   }
+  if (share) {
+    return <ShareView snapshot={share} onClose={() => { window.history.replaceState(null, '', window.location.pathname + window.location.search); setShare(null) }} />
+  }
   if (db.pets.length === 0) return <Welcome />
 
   return (
     <main className="app">
       <span style={{ display: 'none' }}>{tick}</span>
+      <div className="row no-print">
+        <button className="btn secondary" type="button" data-testid="open-search" onClick={() => setSearch(true)}>搜功能</button>
+      </div>
+      {search ? <SearchSheet onClose={() => setSearch(false)} onOpen={(next) => { setTab(next); setSearch(false) }} /> : null}
       {tab === 'home' ? <Home notifyReady={notifyReady} onOpenMeds={() => setTab('profile')} /> : null}
       {tab === 'health' ? <Health /> : null}
-      {tab === 'assistant' ? <Assistant /> : null}
+      {tab === 'assistant' ? <Assistant key={draft} initialQuestion={draft} /> : null}
+      {tab === 'life' ? <Life onAsk={(text) => { setDraft(text); setTab('assistant') }} /> : null}
+      {tab === 'money' ? <Money /> : null}
       {tab === 'profile' ? <Profile onNotify={scan} /> : null}
       <nav className="nav">
-        <button type="button" className={tab === 'home' ? 'active' : ''} onClick={() => setTab('home')}>首頁</button>
-        <button type="button" className={tab === 'health' ? 'active' : ''} onClick={() => setTab('health')}>醫療</button>
-        <button type="button" className={tab === 'assistant' ? 'active' : ''} onClick={() => setTab('assistant')}>助手</button>
-        <button type="button" className={tab === 'profile' ? 'active' : ''} onClick={() => setTab('profile')}>檔案</button>
+        {(['home', 'health', 'assistant', 'life', 'money', 'profile'] as const).map((id) => (
+          <button key={id} type="button" data-testid={`tab-${id}`} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}>
+            {id === 'home' ? '首頁' : id === 'health' ? '醫療' : id === 'assistant' ? '助手' : id === 'life' ? '生活' : id === 'money' ? '記帳' : '檔案'}
+          </button>
+        ))}
       </nav>
     </main>
   )

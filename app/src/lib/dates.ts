@@ -60,3 +60,14 @@ export function periodLabel(period: Period) {
 export function uid(prefix = '') {
   return prefix + Math.random().toString(36).slice(2, 10) + Date.now().toString(36)
 }
+
+/** Calendar days from `date` to `now`. Future dates are negative. */
+export function daysSince(date: string, now = new Date()) {
+  const then = parseDateTime(date, '12:00')
+  const today = parseDateTime(formatDate(now), '12:00')
+  return Math.round((today.getTime() - then.getTime()) / 86400000)
+}
+
+export function daysUntil(date: string, now = new Date()) {
+  return -daysSince(date, now)
+}

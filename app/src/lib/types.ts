@@ -22,6 +22,9 @@ export interface Pet {
   conditions: string[]
   meds: Med[]
   neutered?: boolean
+  neuterDate?: string
+  licenseNo?: string
+  photo?: string
   colorMarkings?: string
   allergies?: string
   vetName?: string
@@ -116,6 +119,43 @@ export const DB_KEY = 'pawlog-db-v1'
 export const AI_KEY = 'pawlog-ai-v1'
 export const ACTIVE_PET_KEY = 'pawlog-active-pet-v1'
 export const NOTIFY_LOG_KEY = 'pawlog-med-notification-log-v1'
+export const OWNER_PHONE_KEY = 'pawlog-owner-phone'
+
+export type PetStatus = 'healthy' | 'watch' | 'isolated' | 'boarding'
+
+export const PET_STATUS: { id: PetStatus; label: string }[] = [
+  { id: 'healthy', label: '💚 健康' },
+  { id: 'watch', label: '🟡 觀察中' },
+  { id: 'isolated', label: '🔴 隔離中' },
+  { id: 'boarding', label: '🧳 寄養中' },
+]
+
+export interface FoodStock {
+  bagG: number
+  startDate: string
+  dailyG: number
+}
+
+export interface TrainSession {
+  id: string
+  petId: string
+  date: string
+  week: number
+  attempts: number
+  successes: number
+  note?: string
+}
+
+export interface Fund {
+  target: number
+  saved: number
+}
+
+export function petStatus(pet: Pet): PetStatus {
+  const value = pet.status
+  if (value === 'watch' || value === 'isolated' || value === 'boarding' || value === 'healthy') return value
+  return 'healthy'
+}
 
 export const SPECIES: { id: Species; label: string; emoji: string }[] = [
   { id: 'dog', label: '狗', emoji: '🐕' },
@@ -138,6 +178,7 @@ export const RECORD_LABEL: Record<string, string> = {
   poo: '便便',
   pee: '尿尿',
   note: '日記',
+  temp: '體溫',
 }
 
 export function speciesMeta(species: string) {

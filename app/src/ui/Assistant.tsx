@@ -1,7 +1,9 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { answerLocal, type LocalReply } from '../lib/answer'
-import { askGemini, buildSystemPrompt, GeminiError } from '../lib/gemini'
+import { askGemini, askGeminiImage, buildSystemPrompt, GeminiError } from '../lib/gemini'
+import { parsePhotoJson, PHOTO_PROMPT, resizeImage } from '../lib/photo'
 import { loadAi, saveAi } from '../lib/storage'
+import { formatDate } from '../lib/dates'
 import { useStore } from '../store'
 
 interface ChatMessage {
@@ -15,15 +17,32 @@ interface ChatMessage {
 
 let chatSeq = 1
 
-export function Assistant() {
+interface SpeechRec {
+  lang: string
+  interimResults: boolean
+  continuous: boolean
+  onresult: (event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void
+  onerror: () => void
+  onend: () => void
+  start: () => void
+}
+
+export function Assistant({ initialQuestion = '' }: { initialQuestion?: string }) {
   const store = useStore()
   const { active, db } = store
-  const [text, setText] = useState('')
+  const [text, setText] = useState(initialQuestion)
   const [busy, setBusy] = useState(false)
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [showKey, setShowKey] = useState(false)
   const [keyDraft, setKeyDraft] = useState('')
   const [keyNote, setKeyNote] = useState('')
+  const [hint, setHint] = useState('')
+  const [guide, setGuide] = useState(0)
+  const [symptom, setSymptom] = useState('嘔吐')
+  const [since, setSince] = useState('今日')
+  const [appetite, setAppetite] = useState('食少')
+  const [photoCard, setPhotoCard] = useState<{ title: string; lines: string[]; apply: () => void } | null>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
   const saved = loadAi(localStorage)
 
   if (!active) return null
@@ -67,6 +86,72 @@ export function Assistant() {
     store.rememberAnswer(base[base.length - 1]?.text ?? '', textOut)
   }
 
+  async function readPhoto(file: File) {
+    const ai = loadAi(localStorage)
+    if (!ai) {
+      setHint('未有 Gemini key，所以未幫你睇相。撳加強版入你自己 aistudio.google.com 嘅 key，再送一次。你都可以直接打字講。')
+      return
+    }
+    setHint('')
+    setBusy(true)
+    try {
+      const jpeg = await resizeImage(file)
+      const raw = await askGeminiImage(ai.apiKey, PHOTO_PROMPT, jpeg)
+      const parsed = parsePhotoJson(raw)
+      if (!parsed) {
+        setHint('AI 睇唔清張相（回覆格式唔啱）。試多一次，或者用文字講俾我聽。')
+        return
+      }
+      const fields = parsed.fields
+      if (parsed.type === 'poo') {
+        setPhotoCard({ title: '確認便便記錄', lines: [`${fields.shape ?? ''}・${fields.color ?? ''}`, parsed.summary], apply: () => store.addRecord({ type: 'poo', value: 1, unit: '次', note: `${fields.shape ?? ''}・${fields.color ?? ''}` }) })
+      } else if (parsed.type === 'weight') {
+        setPhotoCard({ title: '確認體重', lines: [`${fields.kg ?? '?'} kg`, parsed.summary], apply: () => store.addRecord({ type: 'weight', value: Number(fields.kg) || undefined, unit: 'kg', note: parsed.summary }) })
+      } else if (parsed.type === 'receipt') {
+        const amount = Number(fields.amount) || 0
+        setPhotoCard({ title: '確認記帳（收據）', lines: [`醫療・HK$ ${amount}`, String(fields.note ?? parsed.summary)], apply: () => store.addExpense({ amount, category: '醫療', note: String(fields.note ?? parsed.summary) }) })
+      } else if (parsed.type === 'med') {
+        setPhotoCard({ title: '加入藥物時間表', lines: [`${fields.name ?? ''} ${fields.dose ?? ''}`], apply: () => store.saveMeds(pet.id, [...pet.meds, { id: `med-${Date.now()}`, name: String(fields.name ?? '藥物'), dose: String(fields.dose ?? ''), morning: Boolean(fields.morning), night: Boolean(fields.night), remind: true }]) })
+      } else if (parsed.type === 'vax') {
+        const date = typeof fields.date === 'string' && fields.date ? fields.date : formatDate(new Date())
+        const due = new Date(date)
+        due.setFullYear(due.getFullYear() + 1)
+        const nextDue = formatDate(due)
+        setPhotoCard({ title: '加入疫苗記錄', lines: [String(fields.name ?? '疫苗'), `打咗 ${date}・下次 ${nextDue}`], apply: () => store.addVaccine({ petId: pet.id, name: String(fields.name ?? '疫苗'), date, nextDue }) })
+      } else if (parsed.type === 'foodbag') {
+        const kg = Number(fields.kg) || 0
+        setPhotoCard({ title: '更新糧倉', lines: [`新糧 ${kg} kg，今日開始計`], apply: () => store.setFoodStock(pet.id, { bagG: Math.round(kg * 1000), startDate: formatDate(new Date()), dailyG: Number((db.foodStocks[pet.id] as { dailyG?: number } | undefined)?.dailyG ?? 200) }) })
+      } else {
+        setHint(parsed.summary || '相入面冇見到可以入帳嘅資料。可以打字補充。')
+      }
+    } catch (error) {
+      setHint(error instanceof GeminiError ? error.message : 'AI 睇唔清張相。試多一次，或者用文字講俾我聽。')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function listen() {
+    const ctor = (window as unknown as { SpeechRecognition?: new () => SpeechRec; webkitSpeechRecognition?: new () => SpeechRec }).SpeechRecognition
+      ?? (window as unknown as { webkitSpeechRecognition?: new () => SpeechRec }).webkitSpeechRecognition
+    if (!ctor) {
+      setHint('呢個瀏覽器未有語音輸入，可以直接打字。')
+      return
+    }
+    setHint('')
+    const rec = new ctor()
+    rec.lang = 'zh-HK'
+    rec.interimResults = true
+    rec.continuous = false
+    rec.onresult = (event) => {
+      const said = Array.from(event.results).map((row) => row[0]?.transcript ?? '').join('')
+      setText(said)
+    }
+    rec.onerror = () => setHint('聽唔到 — 檢查咪高峰權限再試')
+    rec.onend = () => undefined
+    rec.start()
+  }
+
   return (
     <div data-testid="assistant">
       <section className="card">
@@ -100,6 +185,32 @@ export function Assistant() {
           </div>
           {keyNote ? <p>{keyNote}</p> : null}
         </form>
+      ) : null}
+      <div className="row" style={{ marginTop: 12 }}>
+        <button className="btn secondary" type="button" onClick={() => fileRef.current?.click()}>影相</button>
+        <button className="btn secondary" type="button" onClick={listen}>講嘢</button>
+        <button className="btn secondary" type="button" onClick={() => setGuide((step) => step ? 0 : 1)}>引導問診</button>
+      </div>
+      <input ref={fileRef} hidden type="file" accept="image/*" capture="environment" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void readPhoto(file) }} />
+      {hint ? <p className="banner" data-testid="assistant-hint">{hint}</p> : null}
+      {guide > 0 ? (
+        <section className="card stack">
+          <h2>引導問診 {guide}/3</h2>
+          {guide === 1 ? <label>咩事<select value={symptom} onChange={(event) => setSymptom(event.target.value)}>{['嘔吐', '肚瀉', '唔食', '皮膚', '呼吸', '跛行', '其他'].map((item) => <option key={item}>{item}</option>)}</select></label> : null}
+          {guide === 2 ? <label>幾時開始<select value={since} onChange={(event) => setSince(event.target.value)}>{['今朝', '尋日', '幾日前'].map((item) => <option key={item}>{item}</option>)}</select></label> : null}
+          {guide === 3 ? <label>食慾精神<select value={appetite} onChange={(event) => setAppetite(event.target.value)}>{['正常', '食少', '完全唔食', '好冇精神'].map((item) => <option key={item}>{item}</option>)}</select></label> : null}
+          <button className="btn" type="button" onClick={() => { if (guide < 3) setGuide(guide + 1); else { setGuide(0); void send(`${pet.name}${since}開始${symptom}，食慾精神：${appetite}。點算？`) } }}>{guide < 3 ? '下一步' : '問助手'}</button>
+        </section>
+      ) : null}
+      {photoCard ? (
+        <section className="card" data-testid="photo-card">
+          <h2>{photoCard.title}</h2>
+          {photoCard.lines.map((line) => <p key={line}>{line}</p>)}
+          <div className="row">
+            <button className="btn" type="button" onClick={() => { photoCard.apply(); setPhotoCard(null) }}>確認寫入</button>
+            <button className="btn secondary" type="button" onClick={() => setPhotoCard(null)}>唔寫</button>
+          </div>
+        </section>
       ) : null}
       <div className="chips" style={{ marginTop: 12 }}>
         {suggestions.map((item) => <button key={item} type="button" onClick={() => send(item)}>{item}</button>)}
