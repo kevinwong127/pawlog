@@ -1,0 +1,129 @@
+import { ageLabel } from '../lib/dates'
+import { MIMMY_TIPS } from '../lib/demo'
+import { punctuality, recentSlots, slotStateLabel, todaySlots, type SlotView } from '../lib/meds'
+import { recentValues } from '../lib/stats'
+import { isDemoPet, speciesMeta } from '../lib/types'
+import { useStore } from '../store'
+import { Trend } from './Chart'
+
+export function Home({ notifyReady, onOpenMeds }: { notifyReady: boolean; onOpenMeds: () => void }) {
+  const { db, active, checkIn, dismissDemo } = useStore()
+  if (!active) return null
+  const now = new Date()
+  const today = todaySlots(db, active, now)
+  const history = recentSlots(db, active, now, 6)
+  const score = punctuality(db, active, now, 14)
+  const attention = today.filter((slot) => !slot.logged && slot.state !== 'upcoming')
+  const meta = speciesMeta(String(active.species))
+  const weights = recentValues(db, active, 'weight', now, 120).map((row) => ({ date: row.date, value: row.value as number }))
+  const breaths = recentValues(db, active, 'breath', now, 30).map((row) => ({ date: row.date, value: row.value as number }))
+
+  return (
+    <div>
+      {isDemoPet(active) ? (
+        <section className="banner" data-testid="demo-banner">
+          <span className="tag">示範</span>
+          呢隻係 Eric 嘅貓 Mimmy，有心臟病。樣本包括藥物、呼吸、體重同護理紀錄，方便你試用。清除之後先記你自己嘅毛孩，兩份資料唔會混埋。
+          <div className="row" style={{ marginTop: 10 }}>
+            <button className="btn danger" data-testid="dismiss-demo" onClick={dismissDemo}>清除示範，重新開始</button>
+          </div>
+        </section>
+      ) : null}
+
+      {attention.length > 0 ? (
+        <section className="banner alert" data-testid="overdue-banner">
+          <strong>有藥未打卡：</strong>
+          {attention.map((slot) => `${slot.label} ${slot.time}（${slotStateLabel(slot)}）`).join('、')}
+          。{notifyReady ? '通知已開，但都請以呢個橫額為準。' : '系統通知未必響到（尤其 iPhone）。就算冇彈通知，都請跟住呢度打卡。'}
+        </section>
+      ) : notifyReady ? null : (
+        <section className="banner quiet">系統通知未開。藥物到期會顯示喺呢度同下面清單，唔使靠手機彈窗。</section>
+      )}
+
+      <section className="card">
+        <div className="pet-head">
+          <div>
+            <h2>{active.emoji ?? meta.emoji} {active.name}</h2>
+            <p className="muted">{meta.label}{active.breed ? ` · ${active.breed}` : ''}{active.birthday ? ` · ${ageLabel(active.birthday, now)}` : ''}</p>
+          </div>
+          {isDemoPet(active) ? <span className="tag">示範</span> : null}
+        </div>
+        <p>{active.conditions.length ? `長期病：${active.conditions.join('、')}` : '未有長期病記錄'}</p>
+        {active.allergies ? <p className="muted">過敏：{String(active.allergies)}</p> : null}
+      </section>
+
+      <section className="card">
+        <h2>今日照顧建議</h2>
+        <ul className="tips">
+          {(isDemoPet(active) ? MIMMY_TIPS : careTips(active)).map((tip) => <li key={tip}>{tip}</li>)}
+        </ul>
+      </section>
+
+      <section className="card" data-testid="med-checklist">
+        <div className="pet-head">
+          <h2>今日藥物</h2>
+          <button className="btn secondary" onClick={onOpenMeds}>時間表</button>
+        </div>
+        {today.length === 0 ? <p className="muted">未設藥物時間。去時間表加藥名、劑量同時間。</p> : today.map((slot) => (
+          <SlotRow key={slot.time} slot={slot} onCheckIn={() => checkIn(slot.time)} />
+        ))}
+      </section>
+
+      <section className="card" data-testid="punctuality">
+        <h2>準時率（近 14 日）</h2>
+        <p className="muted">試點指標：預定時間前後 30 分鐘內打卡先算準時。未到同仲可以打卡嘅「到期」唔會計入。</p>
+        {score.rate === null ? <p>未有足夠打卡記錄，唔會估準時率。</p> : (
+          <>
+            <p className="score">{score.rate}%</p>
+            <p>{score.punctual} 次準時 · {score.late} 次遲 · {score.missed} 次錯過（共 {score.decided} 次）</p>
+          </>
+        )}
+        <div className="row" style={{ marginTop: 8 }}>
+          <span className="pill due">到期</span>
+          <span className="pill taken">已食</span>
+          <span className="pill late">遲咗／遲食</span>
+          <span className="pill missed">錯過</span>
+        </div>
+      </section>
+
+      {history.length > 0 ? (
+        <section className="card" data-testid="dose-history">
+          <h2>近日打卡</h2>
+          {history.map((slot) => (
+            <div className="log" key={`${slot.date}-${slot.time}`}>
+              <span>{slot.date.slice(5)} {slot.label} {slot.time}</span>
+              <span className={`pill ${slot.state}`}>{slotStateLabel(slot)}</span>
+            </div>
+          ))}
+        </section>
+      ) : null}
+
+      <Trend title="體重" unit="kg" points={weights} testId="weight-chart" />
+      <Trend title="呼吸率" unit="下/分鐘" points={breaths} testId="breath-chart" />
+    </div>
+  )
+}
+
+function SlotRow({ slot, onCheckIn }: { slot: SlotView; onCheckIn: () => void }) {
+  const canCheck = !slot.logged && slot.state !== 'upcoming'
+  return (
+    <div className="slot">
+      <div>
+        <strong>{slot.label} {slot.time}</strong>
+        <div className="muted">{slot.meds.map((med) => `${med.name}${med.dose ? ` ${med.dose}` : ''}`).join('、')}</div>
+      </div>
+      <div className="row">
+        <span className={`pill ${slot.state}`}>{slotStateLabel(slot)}</span>
+        {canCheck ? <button className="btn good" onClick={onCheckIn}>已食</button> : null}
+      </div>
+    </div>
+  )
+}
+
+function careTips(pet: { name: string; conditions: string[]; meds: { name: string }[]; allergies?: string }) {
+  const tips = ['今日飲水、食慾、精神有冇同尋日唔同，寫低一筆就得。']
+  if (pet.conditions.length) tips.push(`${pet.conditions.join('、')}要跟獸醫覆診計劃，唔好自己停藥。`)
+  if (pet.meds.length) tips.push(`藥物跟時間表：${pet.meds.map((med) => med.name).join('、')}。`)
+  if (pet.allergies) tips.push(`記得過敏：${pet.allergies}。`)
+  return tips.slice(0, 3)
+}
