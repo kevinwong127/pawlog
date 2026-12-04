@@ -88,6 +88,7 @@ export function Health() {
       </section>
       <section className="card print-sheet" data-testid="monitor-sheet">
         <div className="pet-head"><h2>每日監測表</h2><button className="btn secondary no-print" type="button" onClick={() => window.print()}>列印</button></div>
+        <div className="monitor-scroll">
         <table>
           <thead><tr><th>日期</th><th>早</th><th>夜</th><th>呼吸</th><th>便/尿</th><th>進食</th><th>事項</th></tr></thead>
           <tbody>
@@ -96,6 +97,7 @@ export function Health() {
             ))}
           </tbody>
         </table>
+        </div>
       </section>
       <section className="card stack">
         <h2>個案</h2>
