@@ -14,6 +14,17 @@ export function expenseSum(db: PawDB, pet: Pet, period: Period, now: Date) {
   return { list, total, count: list.length }
 }
 
+export function dailySeries(db: PawDB, pet: Pet, type: string, now: Date, days: number, mode: 'sum' | 'last') {
+  const rows = recentValues(db, pet, type, now, days)
+  const map = new Map<string, number>()
+  for (const row of rows) {
+    const value = row.value ?? 0
+    if (mode === 'sum') map.set(row.date, (map.get(row.date) ?? 0) + value)
+    else map.set(row.date, value)
+  }
+  return [...map.entries()].map(([date, value]) => ({ date, value }))
+}
+
 export function recentValues(db: PawDB, pet: Pet, type: string, now: Date, days = 14) {
   const start = new Date(now)
   start.setDate(start.getDate() - (days - 1))

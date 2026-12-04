@@ -1,8 +1,10 @@
 import { addDays, formatDate, parseDateTime, startOfDay, uid } from './dates'
-import type { DoseCheck, PawDB, Pet } from './types'
-import { emptyDb } from './storage'
+import { emptyDb, withoutDemo } from './storage'
+import { isDemoPet, type DoseCheck, type PawDB, type Pet } from './types'
 
 export const DEMO_PET_ID = 'pet-demo-mimmy'
+export const DODO_PET_ID = 'pet-demo-dodo'
+export type DemoKind = 'mimmy' | 'dodo'
 
 export const MIMMY_TIPS = [
   '睡眠呼吸率高過 30 下／分鐘就記低，覆診帶俾獸醫睇',
@@ -179,26 +181,69 @@ export function createMimmyDemo(now = new Date()): PawDB {
   return db
 }
 
-export function installDemo(current: PawDB, now = new Date()): PawDB {
-  const cleared = {
-    ...current,
-    pets: current.pets.filter((pet) => !pet.demo && pet.id !== DEMO_PET_ID),
-    records: current.records.filter((row) => row.petId !== DEMO_PET_ID),
-    expenses: current.expenses.filter((row) => row.petId !== DEMO_PET_ID),
-    cases: current.cases.filter((row) => row.petId !== DEMO_PET_ID),
-    aidQA: current.aidQA.filter((row) => row.petId !== DEMO_PET_ID),
-    vaccines: current.vaccines.filter((row) => row.petId !== DEMO_PET_ID),
-    doseChecks: current.doseChecks.filter((row) => row.petId !== DEMO_PET_ID),
+export function createDodoDemo(now = new Date()): PawDB {
+  const day = (offset: number) => formatDate(addDays(startOfDay(now), -offset))
+  const pet: Pet = {
+    id: DODO_PET_ID,
+    name: '豆豆',
+    species: 'dog',
+    breed: '柴犬',
+    birthday: '2023-04-12',
+    sex: 'male',
+    emoji: '🐕',
+    status: 'healthy',
+    demo: true,
+    conditions: [],
+    meds: [],
+    neutered: true,
+    colorMarkings: '赤色、捲尾',
+    vetName: '城東獸醫診所',
+    vetPhone: '2345 6789',
   }
-  const demo = createMimmyDemo(now)
+  const db = emptyDb()
+  db.pets = [pet]
+  db.funds = { [pet.id]: { target: 10000, saved: 3200 } }
+  db.foodStocks = { [pet.id]: { bagG: 15000, startDate: day(12), dailyG: 220 } }
+  db.vaccines = [{ id: 'vx-demo-dodo', petId: pet.id, name: '狗八合一（DHPPiL）', date: day(340), nextDue: formatDate(addDays(now, 10)) }]
+  const weights: [number, number][] = [[2, 8.8], [5, 8.6], [8, 8.4], [11, 8.5], [14, 8.3], [17, 8.2], [20, 8.1]]
+  for (const [offset, value] of weights) {
+    db.records.push(
+      { id: uid('w'), petId: pet.id, date: day(offset), time: '08:30', type: 'weight', value, unit: 'kg', note: '' },
+      { id: uid('wa'), petId: pet.id, date: day(offset), time: '12:00', type: 'water', value: 420 + offset * 5, unit: 'ml', note: '' },
+      { id: uid('wk'), petId: pet.id, date: day(offset), time: '18:00', type: 'walk', value: 35 + (offset % 6) * 5, unit: '分鐘', note: '日常散步' },
+      { id: uid('sl'), petId: pet.id, date: day(offset), time: '07:00', type: 'sleep', value: 9, unit: '小時', note: '晚間睡眠' },
+    )
+  }
+  db.records.push(
+    { id: uid('fd'), petId: pet.id, date: day(1), time: '08:15', type: 'food', value: 220, unit: 'g', note: '朝餐：食晒' },
+    { id: uid('fd'), petId: pet.id, date: day(1), time: '19:02', type: 'food', value: 210, unit: 'g', note: '晚餐：食晒' },
+    { id: uid('gr'), petId: pet.id, date: day(3), time: '21:12', type: 'groom', note: '洗澡' },
+  )
+  db.expenses.push(
+    { id: uid('ex'), petId: pet.id, date: day(2), category: '糧食', amount: 328, note: '15kg 雞肉乾糧' },
+    { id: uid('ex'), petId: pet.id, date: day(9), category: '美容', amount: 380, note: '沖涼剪甲' },
+  )
+  db.sessions = [
+    { id: uid('tr'), petId: pet.id, date: day(2), week: 1, attempts: 10, successes: 7, note: '室內 2 米' },
+  ]
+  return db
+}
+
+export function installDemo(current: PawDB, kind: DemoKind = 'mimmy', now = new Date()): PawDB {
+  if (current.pets.some((pet) => !isDemoPet(pet))) return current
+  const demo = kind === 'dodo' ? createDodoDemo(now) : createMimmyDemo(now)
+  const base = withoutDemo(current)
   return {
-    ...cleared,
-    pets: [...demo.pets, ...cleared.pets],
-    records: [...demo.records, ...cleared.records],
-    expenses: [...demo.expenses, ...cleared.expenses],
-    cases: [...demo.cases, ...cleared.cases],
-    vaccines: [...demo.vaccines, ...cleared.vaccines],
-    doseChecks: [...demo.doseChecks, ...cleared.doseChecks],
-    funds: { ...cleared.funds, ...demo.funds },
+    ...base,
+    pets: demo.pets,
+    records: demo.records,
+    expenses: demo.expenses,
+    cases: demo.cases,
+    aidQA: demo.aidQA,
+    vaccines: demo.vaccines,
+    doseChecks: demo.doseChecks,
+    funds: demo.funds,
+    foodStocks: demo.foodStocks,
+    sessions: demo.sessions,
   }
 }

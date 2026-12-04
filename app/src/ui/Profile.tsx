@@ -1,7 +1,11 @@
 import { useState } from 'react'
+import { toCsv } from '../lib/pantry'
 import { medTimes } from '../lib/meds'
+import { resizeImage } from '../lib/photo'
 import { askNotifyPermission, notifyPermission } from '../lib/notify'
-import { isDemoPet, SPECIES, type Med, type Pet, type Species } from '../lib/types'
+import { buildSitterSnapshot, buildVetSnapshot, encodeShare } from '../lib/share'
+import { isDemoPet, OWNER_PHONE_KEY, RECORD_LABEL, SPECIES, type Med, type Pet, type Species } from '../lib/types'
+import { BackupPanel } from './BackupPanel'
 import { useStore } from '../store'
 
 export function Profile({ onNotify }: { onNotify: () => void }) {
@@ -51,6 +55,7 @@ export function Profile({ onNotify }: { onNotify: () => void }) {
 
       {active ? <MedEditor key={active.id} pet={active} onSave={(meds) => saveMeds(active.id, meds)} /> : null}
 
+      <Identity />
       <section className="card stack">
         <h2>通知</h2>
         <p className="muted">開 App、返到個畫面時會再檢查。支援定時通知嘅瀏覽器會嘗試排下一劑。iPhone 好多時冇準時系統通知，首頁橫額同藥物清單先算數。</p>
@@ -70,6 +75,92 @@ export function Profile({ onNotify }: { onNotify: () => void }) {
       {active?.vetPhone ? <section className="card"><h2>獸醫</h2><p>{active.vetName} {active.vetPhone}</p></section> : null}
       <p className="muted" style={{ marginTop: 12 }}>資料留喺呢部機。已經有嘅寵物唔會被更新洗走；淨係「示範」先可以一次過清除。</p>
     </div>
+  )
+}
+
+function Identity() {
+  const { db, active, updatePet, loadDemo, replaceDb } = useStore()
+  const [link, setLink] = useState('')
+  const [phone, setPhone] = useState(() => localStorage.getItem(OWNER_PHONE_KEY) ?? '')
+  const [note, setNote] = useState('請跟返平時份量')
+  const [blocked, setBlocked] = useState('')
+  if (!active) return null
+  const real = db.pets.some((pet) => !isDemoPet(pet))
+  const download = (filename: string, body: string) => {
+    const blob = new Blob([body], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = filename
+    anchor.click()
+    URL.revokeObjectURL(url)
+  }
+  return (
+    <>
+      <form className="card stack" onSubmit={(event) => { event.preventDefault(); const data = new FormData(event.currentTarget); updatePet(active.id, { chipNo: String(data.get('chip') ?? ''), licenseNo: String(data.get('license') ?? ''), colorMarkings: String(data.get('color') ?? ''), allergies: String(data.get('allergy') ?? ''), neutered: data.get('neutered') === 'on', vetName: String(data.get('vet') ?? ''), vetPhone: String(data.get('vet-phone') ?? ''), breed: String(data.get('breed') ?? '') }) }}>
+        <h2>證件及醫療資料</h2>
+        <PhotoField pet={active} onPhoto={(photo) => updatePet(active.id, { photo })} />
+        <label>品種<input name="breed" defaultValue={active.breed ?? ''} /></label>
+        <label>晶片號<input name="chip" defaultValue={String(active.chipNo ?? '')} /></label>
+        <label>狗牌/註冊證號<input name="license" defaultValue={String(active.licenseNo ?? '')} /></label>
+        <label>毛色特徵<input name="color" defaultValue={String(active.colorMarkings ?? '')} /></label>
+        <label>過敏史<input name="allergy" defaultValue={String(active.allergies ?? '')} /></label>
+        <label>獸醫<input name="vet" defaultValue={String(active.vetName ?? '')} /></label>
+        <label>獸醫電話<input name="vet-phone" defaultValue={String(active.vetPhone ?? '')} /></label>
+        <label><input name="neutered" type="checkbox" defaultChecked={Boolean(active.neutered)} /> 已絕育</label>
+        <button className="btn" type="submit">儲存資料</button>
+      </form>
+      <section className="card stack">
+        <h2>快照連結</h2>
+        <p className="muted">資料喺條 link 入面，唔經伺服器。對方打開就睇到唯讀摘要。</p>
+        <label>你嘅電話（走失卡同保姆 link）<input value={phone} onChange={(event) => { setPhone(event.target.value); localStorage.setItem(OWNER_PHONE_KEY, event.target.value) }} /></label>
+        <label>保姆備註<input value={note} onChange={(event) => setNote(event.target.value)} /></label>
+        <div className="row">
+          <button className="btn" type="button" onClick={async () => setLink(await encodeShare(buildVetSnapshot(active, db)))}>醫院 link</button>
+          <button className="btn secondary" type="button" onClick={async () => setLink(await encodeShare(buildSitterSnapshot(active, db, phone, note)))}>保姆 link</button>
+        </div>
+        {link ? <p><a href={link}>{link}</a></p> : null}
+        {link ? <button className="btn" type="button" onClick={() => window.open(`https://wa.me/?text=${encodeURIComponent(link)}`, '_blank', 'noopener')}>WhatsApp 呢條 link</button> : null}
+      </section>
+      <section className="card print-sheet" data-testid="lost-poster">
+        <h2>走失協尋卡</h2>
+        {active.photo ? <img className="poster-photo" src={String(active.photo)} alt="" /> : null}
+        <p><strong>{active.emoji} {active.name}</strong> 走失</p>
+        <p>特徵：{active.colorMarkings || '未填'}</p>
+        <p>晶片：{active.chipNo || '未填'}　牌：{active.licenseNo || '未填'}</p>
+        <p>聯絡：{phone || '未填電話'}</p>
+        <button className="btn no-print" type="button" onClick={() => window.print()}>列印／分享</button>
+      </section>
+      <BackupPanel db={db} onApply={replaceDb} />
+      <section className="card row">
+        <button className="btn secondary" type="button" onClick={() => download(`${active.name}-健康.csv`, toCsv(['日期', '時間', '類型', '數值', '單位', '備註'], db.records.filter((row) => row.petId === active.id).map((row) => [row.date, row.time ?? '', RECORD_LABEL[row.type] ?? row.type, String(row.value ?? ''), row.unit ?? '', row.note ?? ''])))}>匯出健康記錄</button>
+        <button className="btn secondary" type="button" onClick={() => download(`${active.name}-開支.csv`, toCsv(['日期', '分類', '金額', '備註'], db.expenses.filter((row) => row.petId === active.id).map((row) => [row.date, row.category ?? '', String(row.amount), row.note ?? ''])))}>匯出開支</button>
+      </section>
+      <section className="card stack">
+        <h2>示範</h2>
+        {real ? <p>你已經有自己嘅毛孩，示範唔會載入，避免同真實記錄混埋。</p> : (
+          <div className="row">
+            <button className="btn" type="button" onClick={() => setBlocked(loadDemo('mimmy') ? '' : '未有載入')}>載入 Mimmy</button>
+            <button className="btn secondary" type="button" data-testid="load-dodo" onClick={() => setBlocked(loadDemo('dodo') ? '' : '未有載入')}>載入豆豆</button>
+          </div>
+        )}
+        {blocked ? <p>{blocked}</p> : null}
+      </section>
+    </>
+  )
+}
+
+function PhotoField({ pet, onPhoto }: { pet: Pet; onPhoto: (photo: string) => void }) {
+  return (
+    <label>相片
+      {pet.photo ? <img className="poster-photo" src={String(pet.photo)} alt="" /> : null}
+      <input type="file" accept="image/*" onChange={async (event) => {
+        const file = event.target.files?.[0]
+        if (!file) return
+        const data = await resizeImage(file, 480, 0.75)
+        onPhoto(`data:image/jpeg;base64,${data}`)
+      }} />
+    </label>
   )
 }
 

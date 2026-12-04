@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { useStore } from '../store'
 import { SPECIES, type Species } from '../lib/types'
+import { BackupPanel } from './BackupPanel'
 
 export function Welcome({ initialCreate = false }: { initialCreate?: boolean }) {
-  const { loadDemo, addPet } = useStore()
+  const { db, loadDemo, addPet, replaceDb } = useStore()
   const [create, setCreate] = useState(initialCreate)
   const [name, setName] = useState('')
   const [species, setSpecies] = useState<Species>('cat')
@@ -25,6 +26,11 @@ export function Welcome({ initialCreate = false }: { initialCreate?: boolean }) 
             <strong>試吓 Mimmy 示範</strong>
             <span>Eric 隻有心臟病嘅貓。預載藥物時間同劑量、呼吸同體重圖、近日護理紀錄。助手唔使貼 Gemini key，而且會標明「示範」。</span>
           </button>
+          <button className="card choice" data-testid="load-dodo" onClick={() => loadDemo('dodo')}>
+            <strong>試吓豆豆示範</strong>
+            <span>健康柴犬樣本，有散步、體重同糧倉。同 Mimmy 一樣標明示範，唔會混入你自己嘅毛孩。</span>
+          </button>
+          <BackupPanel db={db} onApply={replaceDb} />
           <button className="card choice" data-testid="create-own" onClick={() => setCreate(true)}>
             <strong>建立自己嘅毛孩</strong>
             <span>由空白檔案開始。示範資料唔會混入你嘅記錄。</span>

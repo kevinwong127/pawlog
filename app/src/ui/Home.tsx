@@ -1,13 +1,19 @@
+import { useState } from 'react'
 import { ageLabel } from '../lib/dates'
 import { MIMMY_TIPS } from '../lib/demo'
 import { punctuality, recentSlots, slotStateLabel, todaySlots, type SlotView } from '../lib/meds'
+import { smartReminders } from '../lib/reminders'
 import { recentValues } from '../lib/stats'
 import { isDemoPet, speciesMeta } from '../lib/types'
 import { useStore } from '../store'
 import { Trend } from './Chart'
+import { PetWall } from './PetWall'
 
 export function Home({ notifyReady, onOpenMeds }: { notifyReady: boolean; onOpenMeds: () => void }) {
-  const { db, active, checkIn, dismissDemo } = useStore()
+  const { db, active, checkIn, dismissDemo, addRecord } = useStore()
+  const [wall, setWall] = useState(false)
+  const [quick, setQuick] = useState('')
+  const [quickValue, setQuickValue] = useState('')
   if (!active) return null
   const now = new Date()
   const today = todaySlots(db, active, now)
@@ -17,13 +23,20 @@ export function Home({ notifyReady, onOpenMeds }: { notifyReady: boolean; onOpen
   const meta = speciesMeta(String(active.species))
   const weights = recentValues(db, active, 'weight', now, 120).map((row) => ({ date: row.date, value: row.value as number }))
   const breaths = recentValues(db, active, 'breath', now, 30).map((row) => ({ date: row.date, value: row.value as number }))
+  const reminders = smartReminders(active, db, now)
+
+  if (wall) return <PetWall onClose={() => setWall(false)} />
 
   return (
     <div>
+      <div className="row">
+        <button className="btn secondary" type="button" data-testid="open-wall" onClick={() => setWall(true)}>全部</button>
+      </div>
+      {reminders.length > 0 ? <section className="banner" data-testid="smart-reminders">{reminders.map((line) => <p key={line}>{line}</p>)}</section> : null}
       {isDemoPet(active) ? (
         <section className="banner" data-testid="demo-banner">
           <span className="tag">示範</span>
-          呢隻係 Eric 嘅貓 Mimmy，有心臟病。樣本包括藥物、呼吸、體重同護理紀錄，方便你試用。清除之後先記你自己嘅毛孩，兩份資料唔會混埋。
+          {active.name === 'Mimmy' ? '呢隻係 Eric 嘅貓 Mimmy，有心臟病。樣本包括藥物、呼吸、體重同護理紀錄，方便你試用。清除之後先記你自己嘅毛孩，兩份資料唔會混埋。' : '呢隻係示範寵物，唔會同你自己嘅毛孩混埋。清除之後可以重新開始。'}
           <div className="row" style={{ marginTop: 10 }}>
             <button className="btn danger" data-testid="dismiss-demo" onClick={dismissDemo}>清除示範，重新開始</button>
           </div>
@@ -59,6 +72,20 @@ export function Home({ notifyReady, onOpenMeds }: { notifyReady: boolean; onOpen
         </ul>
       </section>
 
+      <section className="card stack">
+        <h2>快速記錄</h2>
+        <div className="row">
+          <button className="btn secondary" type="button" onClick={() => setQuick('breath')}>記呼吸</button>
+          <button className="btn secondary" type="button" onClick={() => setQuick('weight')}>記體重</button>
+          <button className="btn secondary" type="button" onClick={() => setQuick('poo')}>記便便</button>
+        </div>
+        {quick ? (
+          <form className="row" onSubmit={(event) => { event.preventDefault(); const numeric = Number(quickValue); if (quick !== 'poo' && !Number.isFinite(numeric)) return; addRecord({ type: quick, value: quick === 'poo' ? 1 : numeric, unit: quick === 'breath' ? '下/分鐘' : quick === 'weight' ? 'kg' : '次', note: quick === 'poo' ? quickValue : '' }); setQuick(''); setQuickValue('') }}>
+            <input value={quickValue} onChange={(event) => setQuickValue(event.target.value)} placeholder={quick === 'poo' ? '形狀顏色，例如條狀・啡色' : '數字'} />
+            <button className="btn" type="submit">儲存</button>
+          </form>
+        ) : null}
+      </section>
       <section className="card" data-testid="med-checklist">
         <div className="pet-head">
           <h2>今日藥物</h2>
