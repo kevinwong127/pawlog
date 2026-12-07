@@ -6,6 +6,7 @@ import { askNotifyPermission, notifyPermission } from '../lib/notify'
 import { buildSitterSnapshot, buildVetSnapshot, encodeShare } from '../lib/share'
 import { isDemoPet, OWNER_PHONE_KEY, RECORD_LABEL, SPECIES, type Med, type Pet, type Species } from '../lib/types'
 import { BackupPanel } from './BackupPanel'
+import { loadAi, saveAi } from '../lib/storage'
 import { useStore } from '../store'
 
 export function Profile({ onNotify }: { onNotify: () => void }) {
@@ -73,8 +74,46 @@ export function Profile({ onNotify }: { onNotify: () => void }) {
 
       {active?.insurance?.provider ? <section className="card"><h2>保險</h2><p>{String(active.insurance.provider)} {active.insurance.plan ?? ''}</p></section> : null}
       {active?.vetPhone ? <section className="card"><h2>獸醫</h2><p>{active.vetName} {active.vetPhone}</p></section> : null}
+      <AdvancedConnect />
       <p className="muted" style={{ marginTop: 12 }}>資料留喺呢部機。已經有嘅寵物唔會被更新洗走；淨係「示範」先可以一次過清除。</p>
     </div>
+  )
+}
+
+function AdvancedConnect() {
+  const [open, setOpen] = useState(false)
+  const [draft, setDraft] = useState('')
+  const [note, setNote] = useState('')
+  const saved = loadAi(localStorage)
+  if (!open) {
+    return <button className="btn quiet" type="button" onClick={() => setOpen(true)}>進階</button>
+  }
+  return (
+    <form
+      className="card stack"
+      onSubmit={(event) => {
+        event.preventDefault()
+        const value = draft.trim()
+        if (value.length < 10) {
+          setNote('太短，未有儲存')
+          return
+        }
+        saveAi(localStorage, value)
+        setDraft('')
+        setNote('已儲存。一般用戶唔使填。')
+      }}
+    >
+      <h2>進階</h2>
+      <p className="muted">試點負責人先用。連線資料只留喺呢部機，唔會放入備份。一般用戶唔使填。</p>
+      {saved ? <p className="muted">已有連線（尾碼 {saved.apiKey.slice(-4)}）。</p> : null}
+      <label>連線碼<input type="password" autoComplete="off" value={draft} onChange={(event) => setDraft(event.target.value)} /></label>
+      <div className="row">
+        <button className="btn secondary" type="submit">儲存</button>
+        {saved ? <button className="btn danger" type="button" onClick={() => { saveAi(localStorage, null); setNote('已移除。助手會繼續根據記錄回答。') }}>移除</button> : null}
+        <button className="btn quiet" type="button" onClick={() => setOpen(false)}>收起</button>
+      </div>
+      {note ? <p>{note}</p> : null}
+    </form>
   )
 }
 

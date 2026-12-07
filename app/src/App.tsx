@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import type { AppTab } from './lib/catalog'
 import { nextUpcoming, openDoseAlerts } from './lib/meds'
 import { readNotifyLog, registerWorker, scheduleUpcoming, setDueBadge, showMedNotification, notifyPermission, writeNotifyLog } from './lib/notify'
@@ -16,6 +16,34 @@ import { ShareView } from './ui/ShareView'
 import { Welcome } from './ui/Welcome'
 
 type Tab = AppTab
+
+const TABS: { id: Tab; label: string; icon: ReactNode }[] = [
+  { id: 'home', label: '首頁', icon: <IconHome /> },
+  { id: 'health', label: '醫療', icon: <IconPulse /> },
+  { id: 'assistant', label: '助手', icon: <IconChat /> },
+  { id: 'life', label: '生活', icon: <IconPaw /> },
+  { id: 'money', label: '記帳', icon: <IconCoin /> },
+  { id: 'profile', label: '檔案', icon: <IconPerson /> },
+]
+
+function IconHome() {
+  return <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1v-9.5Z" /></svg>
+}
+function IconPulse() {
+  return <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" d="M3 12h4l2-5 4 10 2-5h6" /></svg>
+}
+function IconChat() {
+  return <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-4 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z" /></svg>
+}
+function IconPaw() {
+  return <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="8" r="2" fill="currentColor" /><circle cx="12" cy="6" r="2" fill="currentColor" /><circle cx="17" cy="8" r="2" fill="currentColor" /><path fill="currentColor" d="M8 13c.8 2.2 2.2 3.5 4 3.5s3.2-1.3 4-3.5c-1.2-.8-2.6-1.2-4-1.2s-2.8.4-4 1.2Z" /></svg>
+}
+function IconCoin() {
+  return <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2" fill="none" stroke="currentColor" strokeWidth="2" /><path stroke="currentColor" strokeWidth="2" d="M3 10h18" /></svg>
+}
+function IconPerson() {
+  return <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3" fill="currentColor" /><path fill="currentColor" d="M6 19c1.2-3 3.2-4.5 6-4.5S16.8 16 18 19v1H6v-1Z" /></svg>
+}
 
 export function App() {
   const { ok, db } = useStore()
@@ -97,9 +125,13 @@ export function App() {
   return (
     <main className="app">
       <span style={{ display: 'none' }}>{tick}</span>
-      <div className="row no-print">
+      <header className="mast no-print">
+        <div>
+          <p className="mast-kicker">智絆</p>
+          <p className="mast-title">PawLog</p>
+        </div>
         <button className="btn secondary" type="button" data-testid="open-search" onClick={() => setSearch(true)}>搜功能</button>
-      </div>
+      </header>
       {search ? <SearchSheet onClose={() => setSearch(false)} onOpen={(next) => { setTab(next); setSearch(false) }} /> : null}
       {tab === 'home' ? <Home notifyReady={notifyReady} onOpenMeds={() => setTab('profile')} /> : null}
       {tab === 'health' ? <Health /> : null}
@@ -108,9 +140,10 @@ export function App() {
       {tab === 'money' ? <Money /> : null}
       {tab === 'profile' ? <Profile onNotify={scan} /> : null}
       <nav className="nav">
-        {(['home', 'health', 'assistant', 'life', 'money', 'profile'] as const).map((id) => (
-          <button key={id} type="button" data-testid={`tab-${id}`} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}>
-            {id === 'home' ? '首頁' : id === 'health' ? '醫療' : id === 'assistant' ? '助手' : id === 'life' ? '生活' : id === 'money' ? '記帳' : '檔案'}
+        {TABS.map((item) => (
+          <button key={item.id} type="button" data-testid={`tab-${item.id}`} className={tab === item.id ? 'active' : ''} onClick={() => setTab(item.id)}>
+            {item.icon}
+            {item.label}
           </button>
         ))}
       </nav>

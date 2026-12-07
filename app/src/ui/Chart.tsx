@@ -3,17 +3,18 @@ interface Point {
   value: number
 }
 
-export function Trend({ title, unit, points, testId }: { title: string; unit: string; points: Point[]; testId: string }) {
+export function Trend({ title, unit, points, testId, embedded = false }: { title: string; unit: string; points: Point[]; testId: string; embedded?: boolean }) {
   const latest = points[points.length - 1]
+  const Tag = embedded ? 'div' : 'section'
   return (
-    <section className="card" data-testid={testId}>
+    <Tag className={embedded ? undefined : 'card'} data-testid={testId}>
       <div className="pet-head">
         <h2>{title}</h2>
         {latest ? <strong>{latest.value} {unit}</strong> : null}
       </div>
       {points.length === 0 ? <p className="muted">未有{title}記錄，唔會估一條曲線。</p> : <Chart points={points} />}
       {latest ? <p className="muted">最新 {latest.date}，共 {points.length} 筆</p> : null}
-    </section>
+    </Tag>
   )
 }
 
@@ -33,8 +34,8 @@ function Chart({ points }: { points: Point[] }) {
   const line = coords.map(([x, y]) => `${x},${y}`).join(' ')
   return (
     <svg className="chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="走勢圖">
-      <polyline fill="none" stroke="#f59e0b" strokeWidth="3" points={line} />
-      {coords.map(([x, y], index) => <circle key={points[index].date + index} cx={x} cy={y} r="3.5" fill="#c2410c" />)}
+      <polyline fill="none" stroke="#ef7c0b" strokeWidth="2.5" points={line} />
+      {coords.map(([x, y], index) => <circle key={points[index].date + index} cx={x} cy={y} r="3.5" fill="#c56a08" />)}
     </svg>
   )
 }
