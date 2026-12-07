@@ -34,8 +34,8 @@ function Chart({ points }: { points: Point[] }) {
   const line = coords.map(([x, y]) => `${x},${y}`).join(' ')
   return (
     <svg className="chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="走勢圖">
-      <polyline fill="none" stroke="#0e6b63" strokeWidth="2.5" points={line} />
-      {coords.map(([x, y], index) => <circle key={points[index].date + index} cx={x} cy={y} r="3.5" fill="#123f3c" />)}
+      <polyline fill="none" stroke="#ef7c0b" strokeWidth="2.5" points={line} />
+      {coords.map(([x, y], index) => <circle key={points[index].date + index} cx={x} cy={y} r="3.5" fill="#c56a08" />)}
     </svg>
   )
 }
