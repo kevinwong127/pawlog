@@ -10,7 +10,7 @@ import { Trend } from './Chart'
 import { PetWall } from './PetWall'
 
 export function Home({ notifyReady, onOpenMeds }: { notifyReady: boolean; onOpenMeds: () => void }) {
-  const { db, active, checkIn, dismissDemo, addRecord } = useStore()
+  const { db, active, setActiveId, checkIn, dismissDemo, addRecord } = useStore()
   const [wall, setWall] = useState(false)
   const [quick, setQuick] = useState('')
   const [quickValue, setQuickValue] = useState('')
@@ -27,10 +27,38 @@ export function Home({ notifyReady, onOpenMeds }: { notifyReady: boolean; onOpen
 
   if (wall) return <PetWall onClose={() => setWall(false)} />
 
+  const latestWeight = weights.at(-1)?.value
+  const latestBreath = breaths.at(-1)?.value
+
   return (
     <div>
-      <div className="row">
-        <button className="btn secondary" type="button" data-testid="open-wall" onClick={() => setWall(true)}>全部</button>
+      <div className="switcher">
+        {db.pets.map((pet) => (
+          <button key={pet.id} type="button" className={pet.id === active.id ? 'avatar on' : 'avatar'} onClick={() => setActiveId(pet.id)}>
+            <span className="avatar-face">{pet.photo ? <img src={String(pet.photo)} alt="" /> : (pet.emoji ?? speciesMeta(String(pet.species)).emoji)}</span>
+            <span className="avatar-name">{pet.name}</span>
+          </button>
+        ))}
+        <button className="avatar add" type="button" data-testid="open-wall" onClick={() => setWall(true)}>
+          <span className="avatar-face">＋</span>
+          <span className="avatar-name">全部</span>
+        </button>
+      </div>
+      <section className="card" data-testid="punctuality">
+        <p className="muted">{meta.label}{active.breed ? ` · ${active.breed}` : ''}{active.birthday ? ` · ${ageLabel(active.birthday, now)}` : ''}</p>
+        <div className="pet-head">
+          <h2>{active.name}</h2>
+          {isDemoPet(active) ? <span className="tag">示範</span> : null}
+        </div>
+        <p className="score">{score.rate === null ? '—' : `${score.rate}%`}</p>
+        <p className="muted">近 14 日準時率。前後 30 分鐘內打卡先算準時。</p>
+        {score.rate !== null ? <p>{score.punctual} 次準時 · {score.late} 次遲 · {score.missed} 次錯過（共 {score.decided} 次）</p> : <p>未有足夠打卡記錄，唔會估準時率。</p>}
+        <p>{active.conditions.length ? `長期病：${active.conditions.join('、')}` : '未有長期病記錄'}</p>
+        {active.allergies ? <p className="muted">過敏：{String(active.allergies)}</p> : null}
+      </section>
+      <div className="tiles">
+        <article className="tile sand"><span>體重</span><strong>{latestWeight ?? '—'}</strong><small>{latestWeight ? 'kg' : '未有記錄'}</small></article>
+        <article className="tile mist"><span>呼吸</span><strong>{latestBreath ?? '—'}</strong><small>{latestBreath ? '下/分鐘' : '未有記錄'}</small></article>
       </div>
       {reminders.length > 0 ? <section className="banner" data-testid="smart-reminders">{reminders.map((line) => <p key={line}>{line}</p>)}</section> : null}
       {isDemoPet(active) ? (
@@ -52,18 +80,6 @@ export function Home({ notifyReady, onOpenMeds }: { notifyReady: boolean; onOpen
       ) : notifyReady ? null : (
         <section className="banner quiet">系統通知未開。藥物到期會顯示喺呢度同下面清單，唔使靠手機彈窗。</section>
       )}
-
-      <section className="card">
-        <div className="pet-head">
-          <div>
-            <h2>{active.emoji ?? meta.emoji} {active.name}</h2>
-            <p className="muted">{meta.label}{active.breed ? ` · ${active.breed}` : ''}{active.birthday ? ` · ${ageLabel(active.birthday, now)}` : ''}</p>
-          </div>
-          {isDemoPet(active) ? <span className="tag">示範</span> : null}
-        </div>
-        <p>{active.conditions.length ? `長期病：${active.conditions.join('、')}` : '未有長期病記錄'}</p>
-        {active.allergies ? <p className="muted">過敏：{String(active.allergies)}</p> : null}
-      </section>
 
       <section className="card">
         <h2>今日照顧建議</h2>
@@ -96,22 +112,12 @@ export function Home({ notifyReady, onOpenMeds }: { notifyReady: boolean; onOpen
         ))}
       </section>
 
-      <section className="card" data-testid="punctuality">
-        <h2>準時率（近 14 日）</h2>
-        <p className="muted">試點指標：預定時間前後 30 分鐘內打卡先算準時。未到同仲可以打卡嘅「到期」唔會計入。</p>
-        {score.rate === null ? <p>未有足夠打卡記錄，唔會估準時率。</p> : (
-          <>
-            <p className="score">{score.rate}%</p>
-            <p>{score.punctual} 次準時 · {score.late} 次遲 · {score.missed} 次錯過（共 {score.decided} 次）</p>
-          </>
-        )}
-        <div className="row" style={{ marginTop: 8 }}>
-          <span className="pill due">到期</span>
-          <span className="pill taken">已食</span>
-          <span className="pill late">遲咗／遲食</span>
-          <span className="pill missed">錯過</span>
-        </div>
-      </section>
+      <div className="row" style={{ marginTop: 12 }}>
+        <span className="pill due">到期</span>
+        <span className="pill taken">已食</span>
+        <span className="pill late">遲咗／遲食</span>
+        <span className="pill missed">錯過</span>
+      </div>
 
       {history.length > 0 ? (
         <section className="card" data-testid="dose-history">

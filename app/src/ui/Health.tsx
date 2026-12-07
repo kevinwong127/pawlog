@@ -43,6 +43,7 @@ export function Health() {
   const [years, setYears] = useState(1)
   const [english, setEnglish] = useState(false)
   const [copied, setCopied] = useState('')
+  const [pane, setPane] = useState<'overview' | 'log' | 'follow'>('overview')
   if (!active) return null
   const now = new Date()
   const selected = TYPES.find((item) => item.type === type) ?? TYPES[0]
@@ -54,11 +55,22 @@ export function Health() {
   const snapshot = buildVetSnapshot(active, db, now)
   const report = english ? referralLetter(snapshot) : chineseReport(snapshot)
   const activeCase = db.cases.find((item) => item.petId === active.id && item.status === 'active')
+  const weightNow = dailySeries(db, active, 'weight', now, 120, 'last').at(-1)?.value
+  const breathNow = dailySeries(db, active, 'breath', now, 30, 'last').at(-1)?.value
 
   return (
     <div data-testid="health-tab">
       {activeCase ? <section className="banner">跟進中：{activeCase.title}{activeCase.condition ? `（${activeCase.condition}）` : ''} <button className="btn secondary" type="button" onClick={() => store.closeCase(activeCase.id)}>完結</button></section> : null}
-      <form className="card stack" onSubmit={(event) => {
+      <div className="tiles">
+        <article className="tile sand"><span>體重</span><strong>{weightNow ?? '—'}</strong><small>{weightNow ? 'kg' : '未有記錄'}</small></article>
+        <article className="tile mist"><span>呼吸</span><strong>{breathNow ?? '—'}</strong><small>{breathNow ? '下/分鐘' : '未有記錄'}</small></article>
+      </div>
+      <div className="segments">
+        <button type="button" className={pane === 'overview' ? 'on' : ''} onClick={() => setPane('overview')}>概況</button>
+        <button type="button" className={pane === 'log' ? 'on' : ''} onClick={() => setPane('log')}>記錄</button>
+        <button type="button" className={pane === 'follow' ? 'on' : ''} onClick={() => setPane('follow')}>跟進</button>
+      </div>
+      {pane === 'log' ? <form className="card stack" onSubmit={(event) => {
         event.preventDefault()
         const numeric = value.trim() === '' ? undefined : Number(value)
         if (value.trim() !== '' && !Number.isFinite(numeric)) return
@@ -79,14 +91,14 @@ export function Health() {
         {selected.unit ? <label>{selected.label}（{selected.unit}）<input inputMode="decimal" value={value} onChange={(event) => setValue(event.target.value)} /></label> : null}
         <label>備註<input value={note} onChange={(event) => setNote(event.target.value)} /></label>
         <button className="btn" type="submit">儲存記錄</button>
-      </form>
-      <section className="card">
+      </form> : null}
+      {pane === 'overview' ? <section className="card">
         <div className="chips">
           {CHARTS.map((item) => <button key={item.type} type="button" className={chart === item.type ? 'chip-on' : ''} onClick={() => setChart(item.type)}>{item.title}</button>)}
         </div>
         <Trend embedded title={chartSpec.title} unit={chartSpec.unit} points={points} testId={chartSpec.type === 'breath' ? 'breath-chart' : chartSpec.type === 'weight' ? 'weight-chart' : 'trend-chart'} />
-      </section>
-      <section className="card print-sheet" data-testid="monitor-sheet">
+      </section> : null}
+      {pane === 'follow' ? <><section className="card print-sheet" data-testid="monitor-sheet">
         <div className="pet-head"><h2>每日監測表</h2><button className="btn secondary no-print" type="button" onClick={() => window.print()}>列印</button></div>
         <div className="monitor-scroll">
         <table>
@@ -137,7 +149,7 @@ export function Health() {
           <h2>最近紀錄</h2>
           {logs.map((row) => <div className="log" key={row.id}><span>{row.date.slice(5)} {RECORD_LABEL[row.type] ?? row.type}</span><span>{row.value ?? ''} {row.unit ?? ''} {row.note ?? ''}</span></div>)}
         </div>
-      </section>
+      </section></> : null}
     </div>
   )
 }
