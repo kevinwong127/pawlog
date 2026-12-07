@@ -12,7 +12,7 @@ export function BackupPanel({ db, onApply }: { db: PawDB; onApply: (next: PawDB)
   return (
     <section className="card stack" data-testid="full-backup">
       <h2>完整備份</h2>
-      <p className="muted">試點換機，或者之後搬去正式版，用呢個檔。第 1 版備份包含寵物、藥物時間、健康記錄、開支、疫苗、個案、保險、儲備金、糧倉、相片同其他欄位。CSV 只係試算表。Gemini key 唔會放喺檔案入面。</p>
+      <p className="muted">試點換機，或者之後搬去正式版，用呢個檔。備份包含寵物、藥物時間、健康記錄、開支、疫苗、個案、保險、儲備金、糧倉、相片同其他欄位。CSV 只係試算表。登入資料同其他私密設定唔會放喺檔案入面。</p>
       <button
         className="btn"
         type="button"

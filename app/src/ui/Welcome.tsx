@@ -25,7 +25,7 @@ export function Welcome({ initialCreate = false }: { initialCreate?: boolean }) 
           <button className="card choice" data-testid="load-demo" onClick={() => loadDemo()}>
             <span className="choice-copy">
               <strong>試吓 Mimmy 示範</strong>
-              <span>Eric 隻有心臟病嘅貓。預載藥物時間同劑量、呼吸同體重圖、近日護理紀錄。助手唔使貼 Gemini key，而且會標明「示範」。</span>
+              <span>Eric 隻有心臟病嘅貓。預載藥物時間同劑量、呼吸同體重圖、近日護理紀錄。助手會跟住呢份示範記錄答，唔會估數字，而且會標明「示範」。</span>
             </span>
             <span className="choice-go">開始</span>
           </button>

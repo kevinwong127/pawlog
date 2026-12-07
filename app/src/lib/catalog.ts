@@ -36,12 +36,12 @@ export const CATALOG: CatalogSection[] = [
     ],
   },
   {
-    id: 'aid', icon: '🩺', title: 'AI 助手', intro: '問病、記錄、記帳、查數', tab: 'assistant',
+    id: 'aid', icon: '🩺', title: '助手', intro: '問病、記錄、記帳、查數', tab: 'assistant',
     items: [
       item('確認卡', '記錄同記帳會先出確認卡，你撳確認先寫入。', 'assistant'),
       item('引導式問診', '唔識問？三步揀症狀、幾時開始、食慾精神。', 'assistant'),
       item('講嘢記錄', '撳咪高峰用廣東話講。呢個瀏覽器冇語音就會講明。', 'assistant'),
-      item('影相問', '影便便、皮膚、收據或藥袋。要你自己嘅 Gemini key 先睇到相。', 'assistant'),
+      item('影相問', '影便便、皮膚、收據或藥袋。睇到就會先出確認卡，你確認先寫入。未開相片分析就可以打字講。', 'assistant'),
       item('急症安全網', '一講呼吸困難、叫唔醒、抽搐，即刻叫你去獸醫。', 'assistant'),
     ],
   },

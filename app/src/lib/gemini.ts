@@ -68,7 +68,7 @@ async function geminiFetch(apiKey: string, body: unknown, fetchImpl: typeof fetc
       body: JSON.stringify(body),
     })
   } catch (error) {
-    if (error instanceof DOMException && error.name === 'AbortError') throw new GeminiError('network', 'AI 回應太慢，請一陣再試')
+    if (error instanceof DOMException && error.name === 'AbortError') throw new GeminiError('network', '回應太慢，請一陣再試')
     throw new GeminiError('network', '網絡連接失敗，請檢查上網')
   } finally {
     clearTimeout(timer)
@@ -94,13 +94,12 @@ export async function askGemini(apiKey: string, system: string, question: string
     candidates?: { content?: { parts?: GeminiPart[] }; finishReason?: string }[]
   }
   if (!response.ok) {
-    const message = data.error?.message ?? ''
-    if (response.status === 400 || response.status === 403) throw new GeminiError('invalid-key', 'API key 無效或未開通')
-    if (response.status === 429) throw new GeminiError('quota', '免費額度今日用完，可以改用示範助手')
-    throw new GeminiError('unknown', message || `錯誤 ${response.status}`)
+    if (response.status === 400 || response.status === 403) throw new GeminiError('invalid-key', '連線暫時用唔到')
+    if (response.status === 429) throw new GeminiError('quota', '今日用量用完，以下改用記錄回答')
+    throw new GeminiError('unknown', '暫時連唔上')
   }
   const text = readGeminiText(data)
-  if (!text) throw new GeminiError('unknown', 'AI 冇回應，請再試一次')
+  if (!text) throw new GeminiError('unknown', '暫時冇回應，請再試一次')
   return text
 }
 
@@ -114,12 +113,11 @@ export async function askGeminiImage(apiKey: string, prompt: string, base64: str
     candidates?: { content?: { parts?: GeminiPart[] }; finishReason?: string }[]
   }
   if (!response.ok) {
-    const message = data.error?.message ?? ''
-    if (response.status === 400 || response.status === 403) throw new GeminiError('invalid-key', 'API key 無效或未開通')
-    if (response.status === 429) throw new GeminiError('quota', '免費額度今日用完')
-    throw new GeminiError('unknown', message || `錯誤 ${response.status}`)
+    if (response.status === 400 || response.status === 403) throw new GeminiError('invalid-key', '連線暫時用唔到')
+    if (response.status === 429) throw new GeminiError('quota', '今日用量用完')
+    throw new GeminiError('unknown', '暫時連唔上')
   }
   const text = readGeminiText(data)
-  if (!text) throw new GeminiError('unknown', 'AI 睇唔清張相，請再試一次，或者用文字講。')
+  if (!text) throw new GeminiError('unknown', '睇唔清張相，請再試一次，或者用文字講。')
   return text
 }

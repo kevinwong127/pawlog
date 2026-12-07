@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { answerLocal, type LocalReply } from '../lib/answer'
 import { askGemini, askGeminiImage, buildSystemPrompt, GeminiError } from '../lib/gemini'
 import { parsePhotoJson, PHOTO_PROMPT, resizeImage } from '../lib/photo'
-import { loadAi, saveAi } from '../lib/storage'
+import { loadAi } from '../lib/storage'
 import { formatDate } from '../lib/dates'
 import { useStore } from '../store'
 
@@ -33,9 +33,6 @@ export function Assistant({ initialQuestion = '' }: { initialQuestion?: string }
   const [text, setText] = useState(initialQuestion)
   const [busy, setBusy] = useState(false)
   const [messages, setMessages] = useState<ChatMessage[]>([])
-  const [showKey, setShowKey] = useState(false)
-  const [keyDraft, setKeyDraft] = useState('')
-  const [keyNote, setKeyNote] = useState('')
   const [hint, setHint] = useState('')
   const [guide, setGuide] = useState(0)
   const [symptom, setSymptom] = useState('嘔吐')
@@ -43,7 +40,6 @@ export function Assistant({ initialQuestion = '' }: { initialQuestion?: string }
   const [appetite, setAppetite] = useState('食少')
   const [photoCard, setPhotoCard] = useState<{ title: string; lines: string[]; apply: () => void } | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
-  const saved = loadAi(localStorage)
 
   if (!active) return null
   const pet = active
@@ -70,11 +66,10 @@ export function Assistant({ initialQuestion = '' }: { initialQuestion?: string }
         return
       }
       const remote = await askGemini(ai.apiKey, buildSystemPrompt(pet, db, question), question)
-      const combined = local.emergency ? `${local.text}\n\n加強版補充（仍然唔係診斷）：\n${remote}` : remote
+      const combined = local.emergency ? `${local.text}\n\n補充（仍然唔係診斷）：\n${remote}` : remote
       push(next, combined, { ...local, text: combined })
     } catch (error) {
-      const reason = error instanceof GeminiError ? error.message : '加強版暫時答唔到'
-      push(next, `${reason}\n\n以下改用記錄助手，數字只來自檔案：\n${local.text}`, local)
+      push(next, `暫時連唔上。以下根據 ${pet.name} 嘅記錄回答，數字只來自檔案：\n${local.text}`, local)
     } finally {
       setBusy(false)
     }
@@ -89,7 +84,7 @@ export function Assistant({ initialQuestion = '' }: { initialQuestion?: string }
   async function readPhoto(file: File) {
     const ai = loadAi(localStorage)
     if (!ai) {
-      setHint('未有 Gemini key，所以未幫你睇相。撳加強版入你自己 aistudio.google.com 嘅 key，再送一次。你都可以直接打字講。')
+      setHint('而家未開相片分析。你可以直接打字描述張相入面嘅情況。')
       return
     }
     setHint('')
@@ -99,7 +94,7 @@ export function Assistant({ initialQuestion = '' }: { initialQuestion?: string }
       const raw = await askGeminiImage(ai.apiKey, PHOTO_PROMPT, jpeg)
       const parsed = parsePhotoJson(raw)
       if (!parsed) {
-        setHint('AI 睇唔清張相（回覆格式唔啱）。試多一次，或者用文字講俾我聽。')
+        setHint('睇唔清張相。試多一次，或者用文字講俾我聽。')
         return
       }
       const fields = parsed.fields
@@ -125,7 +120,7 @@ export function Assistant({ initialQuestion = '' }: { initialQuestion?: string }
         setHint(parsed.summary || '相入面冇見到可以入帳嘅資料。可以打字補充。')
       }
     } catch (error) {
-      setHint(error instanceof GeminiError ? error.message : 'AI 睇唔清張相。試多一次，或者用文字講俾我聽。')
+      setHint(error instanceof GeminiError ? error.message : '睇唔清張相。試多一次，或者用文字講俾我聽。')
     } finally {
       setBusy(false)
     }
@@ -157,35 +152,9 @@ export function Assistant({ initialQuestion = '' }: { initialQuestion?: string }
       <section className="card">
         <div className="pet-head">
           <h2>助手 · {active.name}</h2>
-          <button className="btn secondary" onClick={() => setShowKey((open) => !open)}>{saved ? '加強版已開' : '加強版'}</button>
         </div>
-        <p className="muted">{saved ? `用緊你自己嘅 Gemini key（尾碼 ${saved.apiKey.slice(-4)}）。冇 key 都會用記錄助手。` : '而家係記錄助手，唔使貼 Gemini key。答案跟住呢隻毛孩嘅檔案，唔會估日記數字。'}</p>
+        <p className="muted">答案跟住呢隻毛孩嘅檔案，唔會估日記數字，亦唔會取代獸醫。</p>
       </section>
-      {showKey ? (
-        <form
-          className="card stack"
-          onSubmit={(event) => {
-            event.preventDefault()
-            const value = keyDraft.trim()
-            if (value.length < 10) {
-              setKeyNote('key 太短，未有儲存')
-              return
-            }
-            saveAi(localStorage, value)
-            setKeyDraft('')
-            setKeyNote(`已儲存，尾碼 ${value.slice(-4)}。之後嘅問題會送去 Gemini，並且套用同一套安全規則。`)
-          }}
-        >
-          <h2>加強版設定</h2>
-          <p className="muted">key 只存呢部機，唔會寫入程式碼。可以喺 aistudio.google.com 申請你自己嘅 key。</p>
-          <label>Gemini API key<input type="password" autoComplete="off" value={keyDraft} onChange={(event) => setKeyDraft(event.target.value)} /></label>
-          <div className="row">
-            <button className="btn" type="submit">儲存 key</button>
-            {saved ? <button className="btn danger" type="button" onClick={() => { saveAi(localStorage, null); setKeyNote('已移除 key，改返記錄助手。') }}>移除</button> : null}
-          </div>
-          {keyNote ? <p>{keyNote}</p> : null}
-        </form>
-      ) : null}
       <div className="row" style={{ marginTop: 12 }}>
         <button className="btn secondary" type="button" onClick={() => fileRef.current?.click()}>影相</button>
         <button className="btn secondary" type="button" onClick={listen}>講嘢</button>
