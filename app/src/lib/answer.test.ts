@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { answerLocal } from './answer'
-import { createMimmyDemo } from './demo'
+import { createDodoDemo, createMimmyDemo } from './demo'
 import { buildSystemPrompt } from './gemini'
 import { punctuality, slotStateLabel, todaySlots } from './meds'
 
@@ -31,6 +31,8 @@ describe('Mimmy demo assistant', () => {
     const reply = answerLocal('今個月便便幾多次', pet, empty, now)
     expect(reply.text).toContain('便便共 0 次')
     expect(reply.text).toContain('0 日有記錄')
+    expect(reply.text).toContain('記低')
+    expect(reply.text).not.toContain('未有足夠把握')
   })
 
   it('sums only the expenses that are actually stored', () => {
@@ -66,6 +68,40 @@ describe('Mimmy demo assistant', () => {
   })
 })
 
+describe('pet care questions', () => {
+  const db = createDodoDemo(now)
+  const pet = db.pets[0]
+
+  it('gives outing advice even when the question is not in the log', () => {
+    const reply = answerLocal('我想帶它出街有什麼介紹', pet, db, now)
+    expect(reply.kind).toBe('knowledge')
+    expect(reply.preferLocal).toBe(true)
+    expect(reply.text).toContain('便便袋')
+    expect(reply.text).toContain('水')
+    expect(reply.text).toContain(pet.name)
+    expect(reply.text).toContain('唔能夠取代獸醫')
+    expect(reply.text).not.toContain('未有足夠把握')
+    expect(reply.text).not.toMatch(/便便共\s*[1-9]/)
+  })
+
+  it('answers diet and a named food without refusing', () => {
+    const diet = answerLocal('日常飲食點安排', pet, db, now)
+    expect(diet.text).toContain('寵物糧')
+    expect(diet.text).not.toContain('未有足夠把握')
+    const grape = answerLocal('豆豆食得提子嗎', pet, db, now)
+    expect(grape.text).toContain('唔好食')
+    expect(grape.text).toContain('獸醫')
+  })
+
+  it('still answers an unmatched pet question instead of sending the person away', () => {
+    const reply = answerLocal('新屋企點樣幫佢適應', pet, db, now)
+    expect(reply.text).toContain(pet.name)
+    expect(reply.text.length).toBeGreaterThan(40)
+    expect(reply.text).not.toContain('未有足夠把握')
+    expect(reply.text).not.toContain('Gemini')
+  })
+})
+
 describe('medication states', () => {
   const db = createMimmyDemo(now)
   const pet = db.pets[0]
@@ -90,6 +126,8 @@ describe('gemini prompt', () => {
     const prompt = buildSystemPrompt(pet, db, '狗嘅心臘病有幾多種？', now)
     expect(prompt).toContain('唔可以確診')
     expect(prompt).toContain('禁止編造')
+    expect(prompt).toContain('日常照顧')
+    expect(prompt).toContain('具體有用')
     expect(prompt).toContain('Clopidogrel')
     expect(prompt).not.toMatch(/便便共/)
     expect(prompt).not.toMatch(/AIza/)

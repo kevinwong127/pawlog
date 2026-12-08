@@ -60,7 +60,12 @@ export function Assistant({ initialQuestion = '' }: { initialQuestion?: string }
     const next: ChatMessage[] = [...messages, { id: chatSeq++, role: 'user', text: question }]
     setMessages(next)
     const ai = loadAi(localStorage)
+    const keepLocal = !ai || local.preferLocal || local.kind === 'query' || local.kind === 'record' || local.kind === 'expense'
     try {
+      if (keepLocal && !local.emergency) {
+        push(next, local.text, local)
+        return
+      }
       if (!ai) {
         push(next, local.text, local)
         return
@@ -68,8 +73,8 @@ export function Assistant({ initialQuestion = '' }: { initialQuestion?: string }
       const remote = await askGemini(ai.apiKey, buildSystemPrompt(pet, db, question), question)
       const combined = local.emergency ? `${local.text}\n\n補充（仍然唔係診斷）：\n${remote}` : remote
       push(next, combined, { ...local, text: combined })
-    } catch (error) {
-      push(next, `暫時連唔上。以下根據 ${pet.name} 嘅記錄回答，數字只來自檔案：\n${local.text}`, local)
+    } catch {
+      push(next, local.text, local)
     } finally {
       setBusy(false)
     }
@@ -153,7 +158,7 @@ export function Assistant({ initialQuestion = '' }: { initialQuestion?: string }
         <div className="pet-head">
           <h2>助手 · {active.name}</h2>
         </div>
-        <p className="muted">答案跟住呢隻毛孩嘅檔案，唔會估日記數字，亦唔會取代獸醫。</p>
+        <p className="muted">日常照顧都可以問。問紀錄就跟檔案，唔會估數字，亦唔會取代獸醫。</p>
       </section>
       <div className="row" style={{ marginTop: 12 }}>
         <button className="btn secondary" type="button" onClick={() => fileRef.current?.click()}>影相</button>

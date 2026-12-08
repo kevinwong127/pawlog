@@ -1,5 +1,6 @@
+import { guideForQuestion, openPetAnswer } from './careGuide'
 import { periodLabel } from './dates'
-import { classifyIntent, isKnowledgeQuestion, type PeriodWord } from './intent'
+import { classifyIntent, type PeriodWord } from './intent'
 import { doseGroups, punctuality, slotStateLabel, todaySlots } from './meds'
 import { matchedRedFlag } from './safety'
 import { expenseSum, recentValues, sumRecords } from './stats'
@@ -17,6 +18,8 @@ export interface LocalReply {
     category?: string
     note: string
   }
+  /** Hand-written answer that should win over a remote reply. */
+  preferLocal?: boolean
 }
 
 const DISCLAIMER = '以下係參考資訊，唔能夠取代獸醫診斷，我亦唔會幫你確診。'
@@ -78,36 +81,43 @@ function catHeartKnowledge(pet: Pet) {
   ].join('\n')
 }
 
-function genericKnowledge(question: string) {
-  return [
-    DISCLAIMER,
-    `「${question}」係一般知識問題，唔係查呢隻毛孩嘅日記。`,
-    '我唔會用便便、尿尿、體重、呼吸或開支數字嚟頂替，亦唔會估一個記錄入面冇嘅數。',
-    '我只會穩陣答有把握、而且唔使亂估紀錄嘅問題。呢條我未有足夠把握展開，建議問獸醫。',
-  ].join('\n')
+function emptyLogHint(pet: Pet, about: 'expense' | 'breath' | 'weight' | 'poo') {
+  const kind = speciesMeta(String(pet.species)).label
+  if (about === 'poo') {
+    return `檔案未有呢段時間嘅便便紀錄。你可以每次喺生活頁記低次數同形狀，之後我就計到 ${pet.name} 嘅規律。一般參考：成日${kind}大約一日一至三次，個別差好遠；軟便、帶血或者成日冇屙就要留意。呢句唔係 ${pet.name} 嘅數字。`
+  }
+  if (about === 'expense') {
+    return `檔案未有呢段時間嘅開支。可以喺記帳記低糧食、醫療同日用品，之後我就計到使咗幾多。而家呢個 0 係未記低，唔係話冇使過錢。`
+  }
+  if (about === 'breath') {
+    return `可以喺 ${pet.name} 瞓得安穩時計 15 秒呼吸次數，乘 4，喺醫療頁記低。我唔會估一個平均數。睡眠時突然快咗好多，或者張口呼吸，就去獸醫。`
+  }
+  return `可以喺首頁或者醫療記一筆體重，之後先有起點可以比。我唔會估公斤。`
 }
 
 function queryText(db: PawDB, pet: Pet, about: 'expense' | 'breath' | 'weight' | 'poo', period: PeriodWord, now: Date) {
   const label = periodLabel(period)
   if (about === 'poo') {
     const { total, days } = sumRecords(db, pet, 'poo', period, now)
-    return `${pet.name}${label}便便共 ${total} 次（${days} 日有記錄）。呢個數係記錄加總；冇記錄就係 0，我唔會估。`
+    const base = `${pet.name}${label}便便共 ${total} 次（${days} 日有記錄）。呢個數係記錄加總；冇記錄就係 0，我唔會估。`
+    return total === 0 ? `${base}\n${emptyLogHint(pet, 'poo')}` : base
   }
   if (about === 'expense') {
     const { total, count } = expenseSum(db, pet, period, now)
-    return `${pet.name}${label}使咗 HK$ ${total}（${count} 筆）。金額只計記錄入面嘅開支。`
+    const base = `${pet.name}${label}使咗 HK$ ${total}（${count} 筆）。金額只計記錄入面嘅開支。`
+    return count === 0 ? `${base}\n${emptyLogHint(pet, 'expense')}` : base
   }
   if (about === 'breath') {
     const { list } = sumRecords(db, pet, 'breath', period, now)
     const values = list.map((row) => row.value).filter((value): value is number => typeof value === 'number')
-    if (values.length === 0) return `${pet.name}${label}未有呼吸率記錄，我唔會估一個平均數。`
+    if (values.length === 0) return `${pet.name}${label}未有呼吸率記錄，我唔會估一個平均數。\n${emptyLogHint(pet, 'breath')}`
     const avg = Math.round((values.reduce((sum, value) => sum + value, 0) / values.length) * 10) / 10
     return `${pet.name}${label}呼吸率共 ${values.length} 次記錄，平均 ${avg} 下／分鐘（實數：${values.join('、')}）。`
   }
   const rows = recentValues(db, pet, 'weight', now, period === 'today' ? 1 : period === 'week' ? 7 : 31).filter((row) =>
     period === 'month' ? row.date.slice(0, 7) === `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}` : true,
   )
-  if (rows.length === 0) return `${pet.name}${label}未有體重記錄，我唔會估。`
+  if (rows.length === 0) return `${pet.name}${label}未有體重記錄，我唔會估。\n${emptyLogHint(pet, 'weight')}`
   const latest = rows[rows.length - 1]
   return `${pet.name}${label}體重最新係 ${latest.value} kg（${latest.date}，共 ${rows.length} 筆）。`
 }
@@ -186,14 +196,16 @@ export function answerLocal(question: string, pet: Pet, db: PawDB, now = new Dat
       draft: { type: 'record', recordType: entry.type, value: entry.value, note: entry.note },
     }
   }
-  if (isKnowledgeQuestion(question) || (intent?.intent === 'question' && isKnowledgeQuestion(question))) {
-    if (/狗|犬/.test(question) && /心[臟腊臘]/.test(question)) {
-      return { text: dogHeartKnowledge(pet), emergency: false, kind: 'knowledge' }
-    }
-    if (/貓/.test(question) && /心[臟腊臘]/.test(question)) {
-      return { text: catHeartKnowledge(pet), emergency: false, kind: 'knowledge' }
-    }
-    return { text: genericKnowledge(question.trim()), emergency: false, kind: 'knowledge' }
+  if (/狗|犬/.test(question) && /心[臟腊臘]/.test(question) && /幾多種|幾多類|幾多款|有幾多|種類/.test(question)) {
+    return { text: dogHeartKnowledge(pet), emergency: false, kind: 'knowledge', preferLocal: true }
   }
-  return { text: careText(db, pet, question.trim(), now), emergency: false, kind: 'care' }
+  if (/貓/.test(question) && /心[臟腊臘]/.test(question) && /幾多種|幾多類|幾多款|有幾多|種類/.test(question)) {
+    return { text: catHeartKnowledge(pet), emergency: false, kind: 'knowledge', preferLocal: true }
+  }
+  const guided = guideForQuestion(question.trim(), pet)
+  const asksFile = /食緊|咩藥|藥物|呼吸率|呼吸點|體重|磅/.test(question) && !/幾多種|幾多類|幾多款/.test(question)
+  if (asksFile && !guided) return { text: careText(db, pet, question.trim(), now), emergency: false, kind: 'care' }
+  if (guided) return { text: guided, emergency: false, kind: 'knowledge', preferLocal: true }
+  if (asksFile) return { text: careText(db, pet, question.trim(), now), emergency: false, kind: 'care' }
+  return { text: openPetAnswer(question.trim(), pet), emergency: false, kind: 'knowledge' }
 }
