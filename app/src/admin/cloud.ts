@@ -132,8 +132,11 @@ function clearOwnerToken() {
 export async function connectOwner(email: string, password: string, name: string, fetcher: FetchLike = fetch) {
   if (!sharedConfigured()) return 'unconfigured' as const
   let signed = await sign({ email, password, returnSecureToken: true }, 'accounts:signInWithPassword', 'owner', fetcher)
-  if (!signed.token && signed.error === 'EMAIL_NOT_FOUND') {
+  // A missing email comes back as INVALID_LOGIN_CREDENTIALS, the same code as a wrong password.
+  // Try to create the account, then treat "already exists" as a wrong password.
+  if (!signed.token && (signed.error === 'EMAIL_NOT_FOUND' || signed.error === 'INVALID_LOGIN_CREDENTIALS')) {
     signed = await sign({ email, password, returnSecureToken: true }, 'accounts:signUp', 'owner', fetcher)
+    if (!signed.token && signed.error === 'EMAIL_EXISTS') return 'failed' as const
   }
   if (!signed.token) return 'failed' as const
   const uid = signed.token.localId
