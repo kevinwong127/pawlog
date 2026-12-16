@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { connectOwner } from './cloud'
+import { connectOwner, loadOwnerSnapshot } from './cloud'
 
 function json(status: number, body: unknown) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -73,6 +73,30 @@ describe('connectOwner', () => {
     const result = await connectOwner('owner@example.com', 'wrong-pass', '輝', fetcher as unknown as typeof fetch)
     expect(result).toBe('failed')
     expect(fetcher.mock.calls.some(([url]) => String(url).includes('documentId=ownerBoot'))).toBe(false)
+  })
+
+  it('loads the trial list, usage, and feedback as soon as the owner token exists', async () => {
+    const dump = installStorage()
+    dump.set('pawlog-cloud-owner', JSON.stringify({ idToken: 'tok', refreshToken: 'ref', localId: 'user-1', expiresAt: Date.now() + 3_600_000 }))
+    const doc = (name: string, fields: Record<string, { stringValue: string }>) => ({ name, fields })
+    const fetcher = vi.fn(async (url: string) => {
+      const path = String(url)
+      if (path.includes(':runQuery')) {
+        return json(200, [{ document: doc('projects/p/databases/(default)/documents/usage/u1', { at: { stringValue: '2026-12-16T01:00:00.000Z' }, kind: { stringValue: 'answered' }, seatId: { stringValue: 'PL-A' }, label: { stringValue: '同事 A' } }) }])
+      }
+      if (path.includes('/feedback')) {
+        return json(200, { documents: [doc('projects/p/databases/(default)/documents/feedback/f1', { at: { stringValue: '2026-12-16T02:00:00.000Z' }, text: { stringValue: '某個掣難撳' }, status: { stringValue: 'open' }, note: { stringValue: '' }, seatId: { stringValue: 'PL-A' }, label: { stringValue: '同事 A' } })] })
+      }
+      if (path.includes('/privacyRequests')) return json(200, { documents: [] })
+      if (path.includes('/trialCodes')) {
+        return json(200, { documents: [doc('projects/p/databases/(default)/documents/trialCodes/PL-A', { label: { stringValue: '同事 A' }, status: { stringValue: 'enabled' }, expiresOn: { stringValue: '2026-12-31' }, lastUsedAt: { stringValue: '2026-12-16T01:00:00.000Z' } })] })
+      }
+      return json(404, {})
+    })
+    const snapshot = await loadOwnerSnapshot(fetcher as unknown as typeof fetch)
+    expect(snapshot?.events[0].seatId).toBe('PL-A')
+    expect(snapshot?.notes[0].text).toBe('某個掣難撳')
+    expect(snapshot?.seats?.[0].lastUsedAt).toBe('2026-12-16T01:00:00.000Z')
   })
 
   it('accepts the first account only after both records are written', async () => {

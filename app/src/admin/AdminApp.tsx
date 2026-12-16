@@ -9,6 +9,8 @@ import {
   newSalt,
   openFeedbackCount,
   ROLE_LABEL,
+  mergeTrialRoster,
+  personExperience,
   summarizeUsage,
   usageByPerson,
   type AdminRole,
@@ -16,7 +18,7 @@ import {
   type UsageEvent,
 } from './logic'
 import { sharedConfigured } from './firebaseConfig'
-import { connectOwner, listFeedback, listPrivacy, listSeats, loadUsage as loadSharedUsage, ownerReady, saveAnnouncement, saveRuntime, saveSeat, updateFeedback, updatePrivacy, updateSeat, type SharedFeedback, type SharedPrivacy } from './cloud'
+import { connectOwner, loadOwnerSnapshot, ownerReady, saveAnnouncement, saveRuntime, saveSeat, updateFeedback, updatePrivacy, updateSeat, type SharedFeedback, type SharedPrivacy } from './cloud'
 import type { SeatRecord } from './trial'
 import {
   APP_UPDATED,
@@ -68,31 +70,31 @@ export function AdminApp({ onExit }: { onExit: () => void }) {
     return () => window.clearInterval(timer)
   }, [])
 
+  async function refreshShared() {
+    if (!await ownerReady()) {
+      setLinked(false)
+      return
+    }
+    setLinked(true)
+    const snapshot = await loadOwnerSnapshot()
+    if (!snapshot) return
+    setSharedEvents(snapshot.events)
+    setSharedNotes(snapshot.notes)
+    setSharedPrivacy(snapshot.privacy)
+    if (!snapshot.seats) return
+    const local = loadAdmin(localStorage)
+    const merged = mergeTrialRoster(local.seats, snapshot.seats)
+    saveAdmin(localStorage, { ...local, seats: merged })
+    setDb({ ...local, seats: merged })
+    const remoteCodes = new Set(snapshot.seats.map((seat) => seat.code))
+    for (const seat of local.seats) {
+      if (!remoteCodes.has(seat.code)) await saveSeat(asRecord(seat))
+    }
+  }
+
   useEffect(() => {
     if (!session) return
-    void ownerReady().then(async (ready) => {
-      setLinked(ready)
-      if (!ready) return
-      const rows = await loadSharedUsage()
-      if (rows) {
-        setSharedEvents(rows.map((row) => ({
-          id: String((row as { id?: string }).id ?? ''),
-          at: String((row as { at?: string }).at ?? ''),
-          kind: ((row as { kind?: UsageEvent['kind'] }).kind ?? 'answered'),
-          seatId: String((row as { seatId?: string }).seatId ?? ''),
-          label: String((row as { label?: string }).label ?? ''),
-        })))
-      }
-      setSharedNotes(await listFeedback())
-      setSharedPrivacy(await listPrivacy())
-      const seats = await listSeats()
-      if (seats) {
-        setDb((current) => ({
-          ...current,
-          seats: seats.map((seat) => ({ id: seat.code, code: seat.code, label: seat.label, status: seat.status, expiresOn: seat.expiresOn, deviceLimit: seat.deviceLimit, lastUsedAt: seat.lastUsedAt })),
-        }))
-      }
-    })
+    void refreshShared()
   }, [session?.accountId])
 
   const account = db.accounts.find((item) => item.id === session?.accountId) ?? null
@@ -156,7 +158,8 @@ export function AdminApp({ onExit }: { onExit: () => void }) {
           <button className="btn quiet" type="button" onClick={onExit}>返回 App</button>
         </div>
       </header>
-      {sharedConfigured() && !linked ? <OwnerLink name={session.name} onDone={() => setLinked(true)} /> : null}
+      {sharedConfigured() && !linked ? <OwnerLink name={session.name} onDone={() => { void refreshShared() }} /> : null}
+      {linked ? <button className="btn secondary" type="button" data-testid="refresh-shared" onClick={() => void refreshShared()}>重新整理</button> : null}
       {!sharedConfigured() ? <p className="banner">共用試用未填網頁設定，其他用戶暫時未連上。</p> : null}
       <nav className="admin-nav">
         {NAV.map((item) => (
@@ -164,7 +167,7 @@ export function AdminApp({ onExit }: { onExit: () => void }) {
         ))}
       </nav>
       {section === 'overview' ? <Overview db={db} preview={preview} onPreview={setPreview} events={sharedEvents} notes={sharedNotes} linked={linked} /> : null}
-      {section === 'seats' ? <Seats db={db} role={role} onSave={commit} linked={linked} /> : null}
+      {section === 'seats' ? <Seats db={db} role={role} onSave={commit} linked={linked} events={sharedEvents} notes={sharedNotes} preview={preview} /> : null}
       {section === 'usage' ? <Usage db={db} role={role} onSave={commit} events={sharedEvents} linked={linked} /> : null}
       {section === 'safety' ? <Safety events={sharedEvents} /> : null}
       {section === 'announce' ? <Announcements db={db} role={role} onSave={commit} linked={linked} /> : null}
@@ -286,7 +289,7 @@ function Metric({ label, value }: { label: string; value: string }) {
   return <div className="metric"><span>{label}</span><strong>{value}</strong></div>
 }
 
-function Seats({ db, role, onSave, linked }: { db: AdminDb; role: AdminRole; onSave: (db: AdminDb, action: string) => void; linked: boolean }) {
+function Seats({ db, role, onSave, linked, events, notes, preview }: { db: AdminDb; role: AdminRole; onSave: (db: AdminDb, action: string) => void; linked: boolean; events: UsageEvent[] | null; notes: SharedFeedback[] | null; preview: boolean }) {
   const [label, setLabel] = useState('')
   const [expiresOn, setExpiresOn] = useState('2026-12-31')
   const [deviceLimit, setDeviceLimit] = useState(2)
@@ -314,17 +317,37 @@ function Seats({ db, role, onSave, linked }: { db: AdminDb; role: AdminRole; onS
         <label>裝置上限<input type="number" min={1} max={5} value={deviceLimit} onChange={(event) => setDeviceLimit(Number(event.target.value) || 1)} /></label>
         <button className="btn" type="submit" disabled={!allowed}>產生邀請碼</button>
       </form>
-      {db.seats.length === 0 ? <p className="muted">未有試用碼。</p> : db.seats.map((seat) => (
+      {preview ? (
+        <article className="card" data-testid="seat-demo">
+          <p className="pill">示範</p>
+          <strong>同事 A（示範）</strong>
+          <p>碼 PL-DEMO · 啟用 · 到期 2026-12-31 · 裝置上限 2</p>
+          <p>最後使用：2026-12-16 09:15</p>
+          <p>助手：今日 2 次 · 今個月 5 次 · 失敗 0 · 被擋 0</p>
+          <p>體驗：某個掣難撳</p>
+          <p className="muted">呢張卡只係版面，唔係真實試用者，亦未有寫入紀錄。</p>
+        </article>
+      ) : null}
+      {db.seats.length === 0 && !preview ? <p className="muted">未有試用碼。</p> : db.seats.map((seat) => {
+        const experience = personExperience(seat.code, events ?? [], notes ?? [])
+        return (
         <article className="card" key={seat.id}>
           <strong>{seat.label}</strong>
           <p>碼 {seat.code} · {seat.status === 'enabled' ? '啟用' : '暫停'} · 到期 {seat.expiresOn} · 裝置上限 {seat.deviceLimit}{linked ? '' : '（未連接，暫時未套用到其他裝置）'}</p>
-          <p className="muted">最後使用：{seat.lastUsedAt ? new Date(seat.lastUsedAt).toLocaleString('zh-HK') : '未用過'}</p>
+          <p>最後使用：{seat.lastUsedAt ? new Date(seat.lastUsedAt).toLocaleString('zh-HK') : '未用過'}</p>
+          {linked ? (
+            <>
+              <p>助手：今日 {experience.today} 次 · 今個月 {experience.month} 次 · 失敗 {experience.failed} · 被擋 {experience.blocked}</p>
+              <p>體驗：{experience.feedback.length ? experience.feedback.join('；') : '未有意見'}</p>
+            </>
+          ) : <p className="muted">連接後先見到呢個人的用量同體驗。</p>}
           <button className="btn secondary" type="button" disabled={!allowed} onClick={() => {
             const status = seat.status === 'enabled' ? 'paused' : 'enabled'
             onSave({ ...db, seats: db.seats.map((item) => item.id === seat.id ? { ...item, status } : item) }, `${status === 'paused' ? '暫停' : '啟用'}試用 ${seat.label}`)
           }}>{seat.status === 'enabled' ? '暫停' : '啟用'}</button>
         </article>
-      ))}
+        )
+      })}
     </section>
   )
 }

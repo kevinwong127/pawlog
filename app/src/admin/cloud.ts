@@ -319,6 +319,43 @@ export async function loadUsage(fetcher: FetchLike = fetch) {
   return result.data.map((row: { document?: { name?: string; fields?: Record<string, unknown> } }) => readDoc(row.document ?? null)).filter(Boolean)
 }
 
+export interface OwnerSnapshot {
+  events: { id: string; at: string; kind: UsageKind; seatId: string; label: string }[]
+  notes: SharedFeedback[]
+  privacy: SharedPrivacy[]
+  seats: { id: string; code: string; label: string; status: 'enabled' | 'paused'; expiresOn: string; deviceLimit: number; lastUsedAt?: string }[] | null
+}
+
+export async function loadOwnerSnapshot(fetcher: FetchLike = fetch): Promise<OwnerSnapshot | null> {
+  if (!await ownerReady(fetcher)) return null
+  const [usage, notes, privacy, seats] = await Promise.all([
+    loadUsage(fetcher),
+    listFeedback(fetcher),
+    listPrivacy(fetcher),
+    listSeats(fetcher),
+  ])
+  return {
+    events: (usage ?? []).flatMap((row) => row ? [{
+      id: String(row.id ?? ''),
+      at: String(row.at ?? ''),
+      kind: (row.kind === 'failed' || row.kind === 'blocked' ? row.kind : 'answered') as UsageKind,
+      seatId: String(row.seatId ?? ''),
+      label: String(row.label ?? ''),
+    }] : []),
+    notes: notes ?? [],
+    privacy: privacy ?? [],
+    seats: seats === null ? null : seats.map((seat) => ({
+      id: seat.code,
+      code: seat.code,
+      label: seat.label,
+      status: seat.status,
+      expiresOn: seat.expiresOn,
+      deviceLimit: seat.deviceLimit,
+      lastUsedAt: seat.lastUsedAt || undefined,
+    })),
+  }
+}
+
 export async function listAnnouncements(fetcher: FetchLike = fetch): Promise<Announcement[] | null> {
   const response = await fetcher(`${base()}/announcements?pageSize=50`)
   if (!response.ok) return null
