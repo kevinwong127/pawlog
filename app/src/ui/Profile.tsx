@@ -5,7 +5,8 @@ import { resizeImage } from '../lib/photo'
 import { askNotifyPermission, notifyPermission } from '../lib/notify'
 import { buildSitterSnapshot, buildVetSnapshot, encodeShare } from '../lib/share'
 import { isDemoPet, OWNER_PHONE_KEY, RECORD_LABEL, SPECIES, type Med, type Pet, type Species } from '../lib/types'
-import { submitFeedback } from '../admin/AdminApp'
+import { submitFeedback as submitLocalFeedback } from '../admin/AdminApp'
+import { submitFeedback as submitSharedFeedback, submitPrivacy } from '../admin/cloud'
 import { BackupPanel } from './BackupPanel'
 import { loadAi, saveAi } from '../lib/storage'
 import { useStore } from '../store'
@@ -89,17 +90,22 @@ function FeedbackBox() {
     <form className="card stack" onSubmit={(event) => {
       event.preventDefault()
       if (!text.trim()) return
-      submitFeedback(text)
+      submitLocalFeedback(text)
+      void submitSharedFeedback(text)
       setText('')
       setSent(true)
     }}>
       <h2>意見</h2>
-      <p className="muted">講吓邊度唔順手。唔使寫病歷。意見留喺呢部機，等負責人喺管理入口睇。</p>
+      <p className="muted">講吓邊度唔順手。唔使寫病歷，亦唔會附帶毛孩紀錄。</p>
       <label>想講嘅
         <textarea value={text} onChange={(event) => setText(event.target.value)} placeholder="例如：某個掣難撳" />
       </label>
       <button className="btn" type="submit">送出意見</button>
-      {sent ? <p>已收到。只留喺呢部機。</p> : null}
+      <div className="row">
+        <button className="btn secondary" type="button" onClick={() => void submitPrivacy('export')}>要求匯出</button>
+        <button className="btn danger" type="button" onClick={() => void submitPrivacy('delete')}>要求刪除</button>
+      </div>
+      {sent ? <p>已交俾負責人。病歷冇一併送出。</p> : null}
     </form>
   )
 }

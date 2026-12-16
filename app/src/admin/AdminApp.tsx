@@ -12,7 +12,11 @@ import {
   summarizeUsage,
   type AdminRole,
   type FeedbackStatus,
+  type UsageEvent,
 } from './logic'
+import { sharedConfigured } from './firebaseConfig'
+import { connectOwner, listSeats, loadUsage as loadSharedUsage, ownerReady, saveAnnouncement, saveRuntime, saveSeat, updateSeat } from './cloud'
+import type { SeatRecord } from './trial'
 import {
   APP_UPDATED,
   APP_VERSION,
@@ -52,12 +56,38 @@ export function AdminApp({ onExit }: { onExit: () => void }) {
   const [session, setSession] = useState<AdminSession | null>(() => loadSession(sessionStorage))
   const [section, setSection] = useState<Section>('overview')
   const [preview, setPreview] = useState(false)
+  const [linked, setLinked] = useState(false)
+  const [sharedEvents, setSharedEvents] = useState<UsageEvent[] | null>(null)
   const [now, setNow] = useState(() => Date.now())
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 30000)
     return () => window.clearInterval(timer)
   }, [])
+
+  useEffect(() => {
+    if (!session) return
+    void ownerReady().then(async (ready) => {
+      setLinked(ready)
+      if (!ready) return
+      const rows = await loadSharedUsage()
+      if (rows) {
+        setSharedEvents(rows.map((row) => ({
+          id: String((row as { id?: string }).id ?? ''),
+          at: String((row as { at?: string }).at ?? ''),
+          kind: ((row as { kind?: UsageEvent['kind'] }).kind ?? 'answered'),
+          seatId: String((row as { seatId?: string }).seatId ?? ''),
+        })))
+      }
+      const seats = await listSeats()
+      if (seats) {
+        setDb((current) => ({
+          ...current,
+          seats: seats.map((seat) => ({ id: seat.code, code: seat.code, label: seat.label, status: seat.status, expiresOn: seat.expiresOn, deviceLimit: seat.deviceLimit, lastUsedAt: seat.lastUsedAt })),
+        }))
+      }
+    })
+  }, [session?.accountId])
 
   const account = db.accounts.find((item) => item.id === session?.accountId) ?? null
   const locked = !session || !account || idleExpired(session.lastActive, db.idleMinutes, now)
@@ -71,6 +101,26 @@ export function AdminApp({ onExit }: { onExit: () => void }) {
     saveAdmin(localStorage, stamped)
     setDb(stamped)
     touch()
+    void mirrorShared(stamped, action)
+  }
+
+  async function mirrorShared(next: AdminDb, action: string) {
+    if (!sharedConfigured() || !await ownerReady()) return
+    if (/助手|上限|維護/.test(action)) {
+      await saveRuntime({ assistantPaused: next.assistantPaused, maintenance: next.maintenance, maintenanceMessage: next.maintenanceMessage, dailyCap: next.dailyCap, announcements: [] })
+    }
+    if (action.startsWith('新增試用')) {
+      const seat = next.seats[0]
+      if (seat) await saveSeat(asRecord(seat))
+    }
+    if (action.startsWith('暫停試用') || action.startsWith('啟用試用')) {
+      const seat = next.seats.find((item) => action.endsWith(item.label))
+      if (seat) await updateSeat(asRecord(seat), ['status'])
+    }
+    if (action.startsWith('發布公告')) {
+      const item = next.announcements[0]
+      if (item) await saveAnnouncement(item)
+    }
   }
 
   function touch() {
@@ -92,7 +142,7 @@ export function AdminApp({ onExit }: { onExit: () => void }) {
         <div>
           <p className="mast-kicker">智絆</p>
           <h1>管理</h1>
-          <p className="muted">未有連接共用後台。呢度嘅名單同開關只留喺呢部機，睇唔到其他試用者，亦睇唔到毛孩病歷。</p>
+          <p className="muted">{linked ? '試用者嘅用量、試用碼、公告同意見會集中顯示。毛孩病歷同對話唔會上傳。' : '管理鎖只係呢部機。未連接時睇唔到其他用戶。'}</p>
         </div>
         <div className="row">
           <span className="pill">{ROLE_LABEL[role]} · {session.name}</span>
@@ -100,15 +150,17 @@ export function AdminApp({ onExit }: { onExit: () => void }) {
           <button className="btn quiet" type="button" onClick={onExit}>返回 App</button>
         </div>
       </header>
+      {sharedConfigured() && !linked ? <OwnerLink name={session.name} onDone={() => setLinked(true)} /> : null}
+      {!sharedConfigured() ? <p className="banner">共用試用未填網頁設定，其他用戶暫時未連上。</p> : null}
       <nav className="admin-nav">
         {NAV.map((item) => (
           <button key={item.id} type="button" className={section === item.id ? 'on' : ''} data-testid={`admin-${item.id}`} onClick={() => { setSection(item.id); touch() }}>{item.label}</button>
         ))}
       </nav>
-      {section === 'overview' ? <Overview db={db} preview={preview} onPreview={setPreview} /> : null}
+      {section === 'overview' ? <Overview db={db} preview={preview} onPreview={setPreview} events={sharedEvents} linked={linked} /> : null}
       {section === 'seats' ? <Seats db={db} role={role} onSave={commit} /> : null}
-      {section === 'usage' ? <Usage db={db} role={role} onSave={commit} /> : null}
-      {section === 'safety' ? <Safety /> : null}
+      {section === 'usage' ? <Usage db={db} role={role} onSave={commit} events={sharedEvents} /> : null}
+      {section === 'safety' ? <Safety events={sharedEvents} /> : null}
       {section === 'announce' ? <Announcements db={db} role={role} onSave={commit} /> : null}
       {section === 'feedback' ? <Feedback db={db} role={role} onSave={commit} /> : null}
       {section === 'version' ? <Version db={db} role={role} onSave={commit} /> : null}
@@ -127,7 +179,7 @@ function Setup({ onReady }: { onReady: (db: AdminDb) => void }) {
       <section className="card stack">
         <p className="mast-kicker">智絆</p>
         <h1>建立管理入口</h1>
-        <p className="muted">只係呢部機用。密碼唔會上傳，亦唔會寫入毛孩檔案。其他同事要各自喺自己部機建立，直至連接共用後台。</p>
+        <p className="muted">呢組密碼只係鎖呢部機，唔會變成同事帳戶。試用者唔使開管理入口。</p>
         <form className="stack" onSubmit={async (event) => {
           event.preventDefault()
           if (name.trim().length < 1 || pass.trim().length < 8) {
@@ -188,18 +240,18 @@ function Gate({ db, onEnter }: { db: AdminDb; onEnter: (session: AdminSession) =
   )
 }
 
-function Overview({ db, preview, onPreview }: { db: AdminDb; preview: boolean; onPreview: (value: boolean) => void }) {
-  const usage = summarizeUsage(loadUsage(localStorage))
+function Overview({ db, preview, onPreview, events, linked }: { db: AdminDb; preview: boolean; onPreview: (value: boolean) => void; events: UsageEvent[] | null; linked: boolean }) {
+  const usage = summarizeUsage(events ?? loadUsage(localStorage))
   const open = openFeedbackCount(feedbackRows(loadInbox(localStorage), db.feedback))
   const demo = demoOverview()
   return (
     <section>
       <h2>概況</h2>
-      <p className="muted">真實共用用量未有連接。下面數字只計呢部機今日嘅助手呼叫，唔係一百位試用者。</p>
-      {usage.todayCalls === 0 ? <p className="banner" data-testid="admin-empty">未有用量。唔會用示範數字充當真實使用。</p> : null}
+      <p className="muted">{linked ? '今日使用者係唔同試用碼，唔係病歷。' : '未連上其他用戶。下面只計呢部機，唔會用示範數字充當真實使用。'}</p>
+      {usage.todayCalls === 0 ? <p className="banner" data-testid="admin-empty">{linked ? '未有試用者用量。' : '未有用量。唔會用示範數字充當真實使用。'}</p> : null}
       {usage.alert ? <p className="banner alert">{usage.alert}</p> : null}
       <div className="admin-metrics">
-        <Metric label="今日使用者" value={usage.thisBrowserUsed ? '呢部機 1' : '0'} />
+        <Metric label="今日使用者" value={linked ? String(usage.todayUsers) : usage.thisBrowserUsed ? '呢部機 1' : '0'} />
         <Metric label="助手呼叫" value={String(usage.todayCalls)} />
         <Metric label="估計費用" value="未有連接" />
         <Metric label="失敗" value={String(usage.todayFailures)} />
@@ -236,7 +288,7 @@ function Seats({ db, role, onSave }: { db: AdminDb; role: AdminRole; onSave: (db
   return (
     <section className="stack">
       <h2>試用名單</h2>
-      <p className="muted">約一百人嘅公司試點可以喺度記低邀請碼。未有連接後台，所以唔會限制其他手機，亦唔會顯示毛孩紀錄。最後使用時間會留空。</p>
+      <p className="muted">邀請碼會俾其他用戶喺自己部機輸入。暫停、到期同裝置上限會生效。呢度唔顯示毛孩紀錄。</p>
       <form className="card stack" onSubmit={(event) => {
         event.preventDefault()
         if (!allowed || !label.trim()) return
@@ -271,13 +323,13 @@ function Seats({ db, role, onSave }: { db: AdminDb; role: AdminRole; onSave: (db
   )
 }
 
-function Usage({ db, role, onSave }: { db: AdminDb; role: AdminRole; onSave: (db: AdminDb, action: string) => void }) {
-  const usage = summarizeUsage(loadUsage(localStorage))
+function Usage({ db, role, onSave, events }: { db: AdminDb; role: AdminRole; onSave: (db: AdminDb, action: string) => void; events: UsageEvent[] | null }) {
+  const usage = summarizeUsage(events ?? loadUsage(localStorage))
   const allowed = can(role, 'pause')
   return (
     <section className="stack">
       <h2>助手用量</h2>
-      <p className="muted">只計呢部機，唔會儲存問題內容。估計費用未有連接。暫停之後，紀錄同藥物仍然用得。</p>
+      <p className="muted">{events ? '數字來自各試用者，唔會儲存問題內容。' : '未連上其他用戶，只計呢部機。'}估計費用未有連接。暫停之後，紀錄同藥物仍然用得。</p>
       <div className="admin-metrics">
         <Metric label="今日呼叫" value={String(usage.todayCalls)} />
         <Metric label="今個月" value={String(usage.monthCalls)} />
@@ -294,8 +346,8 @@ function Usage({ db, role, onSave }: { db: AdminDb; role: AdminRole; onSave: (db
   )
 }
 
-function Safety() {
-  const usage = summarizeUsage(loadUsage(localStorage))
+function Safety({ events }: { events: UsageEvent[] | null }) {
+  const usage = summarizeUsage(events ?? loadUsage(localStorage))
   return (
     <section className="stack">
       <h2>答案安全</h2>
@@ -431,7 +483,7 @@ function Access({ db, role, onSave }: { db: AdminDb; role: AdminRole; onSave: (d
   return (
     <section className="stack">
       <h2>權限與操作紀錄</h2>
-      <p className="muted">角色只係呢部機。閒置 {db.idleMinutes} 分鐘會鎖上。</p>
+      <p className="muted">角色只係呢部機，唔會變成其他管理員。閒置 {db.idleMinutes} 分鐘會鎖上。</p>
       <label>閒置分鐘
         <input type="number" min={5} max={120} value={db.idleMinutes} disabled={!policy} onChange={(event) => onSave({ ...db, idleMinutes: Math.min(120, Math.max(5, Number(event.target.value) || 15)) }, '更新閒置時間')} />
       </label>
@@ -462,6 +514,31 @@ function Access({ db, role, onSave }: { db: AdminDb; role: AdminRole; onSave: (d
       ))}
     </section>
   )
+}
+
+function OwnerLink({ name, onDone }: { name: string; onDone: () => void }) {
+  const [email, setEmail] = useState('')
+  const [pass, setPass] = useState('')
+  const [error, setError] = useState('')
+  return (
+    <form className="card stack" onSubmit={async (event) => {
+      event.preventDefault()
+      const result = await connectOwner(email.trim(), pass, name)
+      if (result === 'failed' || result === 'unconfigured') setError('暫時連唔上共用試用。')
+      else onDone()
+    }}>
+      <h2>連接試用數據</h2>
+      <p className="muted">只係負責人一個帳戶，用來睇同控制其他用戶。試用者唔使開管理帳戶，亦唔使交病歷。</p>
+      <label>電郵<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="username" /></label>
+      <label>密碼<input type="password" value={pass} onChange={(event) => setPass(event.target.value)} autoComplete="current-password" /></label>
+      {error ? <p className="banner alert">{error}</p> : null}
+      <button className="btn" type="submit">連接</button>
+    </form>
+  )
+}
+
+function asRecord(seat: TrialSeat): SeatRecord {
+  return { code: seat.code, label: seat.label, status: seat.status, expiresOn: seat.expiresOn, deviceLimit: seat.deviceLimit, devices: {}, lastUsedAt: seat.lastUsedAt ?? '', today: '', todayCount: 0 }
 }
 
 export function submitFeedback(text: string) {

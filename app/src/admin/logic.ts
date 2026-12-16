@@ -9,6 +9,7 @@ export interface UsageEvent {
   id: string
   at: string
   kind: UsageKind
+  seatId?: string
 }
 
 export interface Announcement {
@@ -68,8 +69,10 @@ export function summarizeUsage(events: UsageEvent[], now = new Date()) {
   const monthEvents = events.filter((event) => localDay(new Date(event.at)).startsWith(month))
   const failures = todays.filter((event) => event.kind === 'failed').length
   const yesterdayFailures = yesterdays.filter((event) => event.kind === 'failed').length
+  const todayUsers = new Set(todays.map((event) => event.seatId).filter((id): id is string => Boolean(id))).size
   return {
-    shared: false as const,
+    shared: todayUsers > 0,
+    todayUsers,
     todayCalls: todays.length,
     todayFailures: failures,
     todayBlocked: todays.filter((event) => event.kind === 'blocked').length,
