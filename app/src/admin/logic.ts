@@ -134,6 +134,16 @@ export function usageByPerson(events: UsageEvent[], now = new Date()) {
   return [...rows.values()]
 }
 
+export function mergeTrialRoster<T extends { code: string }>(local: T[], remote: T[]) {
+  const remoteCodes = new Set(remote.map((seat) => seat.code))
+  return [...remote, ...local.filter((seat) => !remoteCodes.has(seat.code))]
+}
+
+export function personExperience(code: string, events: UsageEvent[], notes: { seatId: string; text: string }[], now = new Date()) {
+  const usage = usageByPerson(events, now).find((row) => row.seatId === code) ?? { seatId: code, label: code, today: 0, month: 0, failed: 0, blocked: 0 }
+  return { ...usage, feedback: notes.filter((note) => note.seatId === code).map((note) => note.text) }
+}
+
 export function capReached(events: UsageEvent[], cap: number, now = new Date()) {
   if (!cap || cap < 1) return false
   const today = localDay(now)

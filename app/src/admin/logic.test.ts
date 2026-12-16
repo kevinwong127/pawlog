@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { can, capReached, demoOverview, hashPassphrase, idleExpired, summarizeUsage, activeAnnouncements, feedbackRows, openFeedbackCount, usageByPerson } from './logic'
+import { can, capReached, demoOverview, hashPassphrase, idleExpired, summarizeUsage, activeAnnouncements, feedbackRows, openFeedbackCount, usageByPerson, mergeTrialRoster, personExperience } from './logic'
 import type { Kv } from '../lib/storage'
 import { emptyAdmin, loadAdmin, loadPublic, projectPublic, saveAdmin } from './store'
 
@@ -32,6 +32,19 @@ describe('admin overview', () => {
       { id: 'd', at: new Date(2026, 11, 16, 9, 6).toISOString(), kind: 'blocked' },
     ], now)
     expect(summary.todayFailures).toBe(2)
+    expect(mergeTrialRoster(
+      [{ code: 'PL-LOCAL', label: '未上傳' }, { code: 'PL-A', label: '舊' }],
+      [{ code: 'PL-A', label: '同事 A', lastUsedAt: '2026-12-16T01:00:00.000Z' }],
+    )).toEqual([
+      { code: 'PL-A', label: '同事 A', lastUsedAt: '2026-12-16T01:00:00.000Z' },
+      { code: 'PL-LOCAL', label: '未上傳' },
+    ])
+    const experience = personExperience('PL-A', [
+      { id: 'b', at: new Date(2026, 11, 16, 9).toISOString(), kind: 'failed', seatId: 'PL-A', label: '同事 A' },
+    ], [{ seatId: 'PL-A', text: '某個掣難撳' }], now)
+    expect(experience.today).toBe(1)
+    expect(experience.failed).toBe(1)
+    expect(experience.feedback).toEqual(['某個掣難撳'])
     expect(usageByPerson([
       { id: 'b', at: new Date(2026, 11, 16, 9).toISOString(), kind: 'failed', seatId: 'PL-A', label: '同事 A' },
       { id: 'c', at: new Date(2026, 11, 16, 9, 5).toISOString(), kind: 'answered', seatId: 'PL-B', label: '同事 B' },
