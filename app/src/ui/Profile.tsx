@@ -5,6 +5,7 @@ import { resizeImage } from '../lib/photo'
 import { askNotifyPermission, notifyPermission } from '../lib/notify'
 import { buildSitterSnapshot, buildVetSnapshot, encodeShare } from '../lib/share'
 import { isDemoPet, OWNER_PHONE_KEY, RECORD_LABEL, SPECIES, type Med, type Pet, type Species } from '../lib/types'
+import { submitFeedback } from '../admin/AdminApp'
 import { BackupPanel } from './BackupPanel'
 import { loadAi, saveAi } from '../lib/storage'
 import { useStore } from '../store'
@@ -74,9 +75,32 @@ export function Profile({ onNotify }: { onNotify: () => void }) {
 
       {active?.insurance?.provider ? <section className="card"><h2>保險</h2><p>{String(active.insurance.provider)} {active.insurance.plan ?? ''}</p></section> : null}
       {active?.vetPhone ? <section className="card"><h2>獸醫</h2><p>{active.vetName} {active.vetPhone}</p></section> : null}
+      <FeedbackBox />
       <AdvancedConnect />
       <p className="muted" style={{ marginTop: 12 }}>資料留喺呢部機。已經有嘅寵物唔會被更新洗走；淨係「示範」先可以一次過清除。</p>
     </div>
+  )
+}
+
+function FeedbackBox() {
+  const [text, setText] = useState('')
+  const [sent, setSent] = useState(false)
+  return (
+    <form className="card stack" onSubmit={(event) => {
+      event.preventDefault()
+      if (!text.trim()) return
+      submitFeedback(text)
+      setText('')
+      setSent(true)
+    }}>
+      <h2>意見</h2>
+      <p className="muted">講吓邊度唔順手。唔使寫病歷。意見留喺呢部機，等負責人喺管理入口睇。</p>
+      <label>想講嘅
+        <textarea value={text} onChange={(event) => setText(event.target.value)} placeholder="例如：某個掣難撳" />
+      </label>
+      <button className="btn" type="submit">送出意見</button>
+      {sent ? <p>已收到。只留喺呢部機。</p> : null}
+    </form>
   )
 }
 

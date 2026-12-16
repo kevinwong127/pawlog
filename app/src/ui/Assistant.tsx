@@ -1,4 +1,6 @@
 import { useRef, useState } from 'react'
+import { capReached } from '../admin/logic'
+import { appendUsage, loadPublic, loadUsage } from '../admin/store'
 import { answerLocal } from '../lib/answer'
 import { chatThread } from '../lib/chat'
 import { askGemini, askGeminiImage, buildSystemPrompt, GeminiError } from '../lib/gemini'
@@ -49,26 +51,45 @@ export function Assistant({ initialQuestion = '' }: { initialQuestion?: string }
     setText('')
     setBusy(true)
     const history = messages.map((turn) => ({ role: turn.role, text: turn.text }))
-    const local = answerLocal(question, pet, db, new Date(), history)
+    const notice = loadPublic(localStorage)
     const userTurn: ChatTurn = { id: uid('chat-'), petId: pet.id, role: 'user', text: question }
     const pending = [...messages, userTurn]
+    if (notice.assistantPaused) {
+      store.saveChat(pet.id, pending)
+      push(pending, '助手暫時暫停。紀錄、藥物同其他功能仍然用得。', {})
+      appendUsage(localStorage, 'blocked')
+      setBusy(false)
+      return
+    }
+    if (capReached(loadUsage(localStorage), notice.dailyCap)) {
+      store.saveChat(pet.id, pending)
+      push(pending, '今日助手用量已到上限。紀錄同藥物仍然用得，聽日可以再問。', {})
+      appendUsage(localStorage, 'blocked')
+      setBusy(false)
+      return
+    }
+    const local = answerLocal(question, pet, db, new Date(), history)
     store.saveChat(pet.id, pending)
     const ai = loadAi(localStorage)
     const keepLocal = !ai || local.preferLocal || local.kind === 'query' || local.kind === 'record' || local.kind === 'expense'
     try {
       if (keepLocal && !local.emergency) {
         push(pending, local.text, local)
+        appendUsage(localStorage, 'answered')
         return
       }
       if (!ai) {
         push(pending, local.text, local)
+        appendUsage(localStorage, local.emergency ? 'blocked' : 'answered')
         return
       }
       const remote = await askGemini(ai.apiKey, buildSystemPrompt(pet, db, question), question, fetch, history)
       const combined = local.emergency ? `${local.text}\n\n補充（仍然唔係診斷）：\n${remote}` : remote
       push(pending, combined, local, combined)
+      appendUsage(localStorage, local.emergency ? 'blocked' : 'answered')
     } catch {
       push(pending, local.text, local)
+      appendUsage(localStorage, 'failed')
     } finally {
       setBusy(false)
     }
