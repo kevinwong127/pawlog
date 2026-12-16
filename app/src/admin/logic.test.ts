@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { can, capReached, demoOverview, hashPassphrase, idleExpired, summarizeUsage, activeAnnouncements, feedbackRows, openFeedbackCount } from './logic'
+import { can, capReached, demoOverview, hashPassphrase, idleExpired, summarizeUsage, activeAnnouncements, feedbackRows, openFeedbackCount, usageByPerson } from './logic'
 import type { Kv } from '../lib/storage'
 import { emptyAdmin, loadAdmin, loadPublic, projectPublic, saveAdmin } from './store'
 
@@ -32,6 +32,10 @@ describe('admin overview', () => {
       { id: 'd', at: new Date(2026, 11, 16, 9, 6).toISOString(), kind: 'blocked' },
     ], now)
     expect(summary.todayFailures).toBe(2)
+    expect(usageByPerson([
+      { id: 'b', at: new Date(2026, 11, 16, 9).toISOString(), kind: 'failed', seatId: 'PL-A', label: '同事 A' },
+      { id: 'c', at: new Date(2026, 11, 16, 9, 5).toISOString(), kind: 'answered', seatId: 'PL-B', label: '同事 B' },
+    ], now).map((row) => row.label)).toEqual(['同事 A', '同事 B'])
     expect(summary.todayBlocked).toBe(1)
     expect(summary.alert).toContain('失敗')
     expect(JSON.stringify(summary)).not.toContain('6.5')

@@ -17,14 +17,16 @@ service cloud.firestore {
         && request.auth.uid == uid
         && request.resource.data.role == 'owner'
         && request.resource.data.keys().hasOnly(['name', 'role', 'createdAt'])
-        && !exists(/databases/$(database)/documents/meta/ownerBoot);
+        && exists(/databases/$(database)/documents/meta/ownerBoot)
+        && get(/databases/$(database)/documents/meta/ownerBoot).data.uid == request.auth.uid;
       allow update, delete: if false;
     }
 
     match /meta/ownerBoot {
-      allow read: if isOwner();
+      allow read: if signedIn();
       allow create: if passwordUser()
         && !exists(/databases/$(database)/documents/meta/ownerBoot)
+        && request.resource.data.keys().hasOnly(['uid'])
         && request.resource.data.uid == request.auth.uid;
       allow update, delete: if false;
     }

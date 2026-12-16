@@ -125,27 +125,50 @@ export async function ensureDeviceAuth(fetcher: FetchLike = fetch) {
   return Boolean(signed.token)
 }
 
+function clearOwnerToken() {
+  localStorage.removeItem(OWNER_AUTH)
+}
+
 export async function connectOwner(email: string, password: string, name: string, fetcher: FetchLike = fetch) {
   if (!sharedConfigured()) return 'unconfigured' as const
   let signed = await sign({ email, password, returnSecureToken: true }, 'accounts:signInWithPassword', 'owner', fetcher)
-  let created = false
   if (!signed.token && signed.error === 'EMAIL_NOT_FOUND') {
     signed = await sign({ email, password, returnSecureToken: true }, 'accounts:signUp', 'owner', fetcher)
-    created = Boolean(signed.token)
   }
   if (!signed.token) return 'failed' as const
   const uid = signed.token.localId
+  const existing = await authed(fetcher, 'owner', `${base()}/owners/${uid}`)
+  if (existing?.status === 200) {
+    const doc = readDoc(existing.data as { name?: string; fields?: Record<string, unknown> })
+    if (doc?.role === 'owner') return 'signed-in' as const
+    clearOwnerToken()
+    return 'failed' as const
+  }
+  const boot = await authed(fetcher, 'owner', `${base()}/meta/ownerBoot`)
+  const bootDoc = boot?.status === 200 ? readDoc(boot.data as { name?: string; fields?: Record<string, unknown> }) : null
+  if (bootDoc && bootDoc.uid !== uid) {
+    clearOwnerToken()
+    return 'failed' as const
+  }
+  if (!bootDoc) {
+    const createdBoot = await authed(fetcher, 'owner', `${base()}/meta?documentId=ownerBoot`, {
+      method: 'POST',
+      body: JSON.stringify({ fields: fieldsOf({ uid }) }),
+    })
+    if (createdBoot?.status !== 200) {
+      clearOwnerToken()
+      return 'failed' as const
+    }
+  }
   const ownerDoc = await authed(fetcher, 'owner', `${base()}/owners?documentId=${uid}`, {
     method: 'POST',
     body: JSON.stringify({ fields: fieldsOf({ name, role: 'owner', createdAt: new Date().toISOString() }) }),
   })
-  if (created || ownerDoc?.status === 200 || ownerDoc?.status === 409) {
-    await authed(fetcher, 'owner', `${base()}/meta?documentId=ownerBoot`, {
-      method: 'POST',
-      body: JSON.stringify({ fields: fieldsOf({ uid }) }),
-    })
+  if (ownerDoc?.status !== 200) {
+    clearOwnerToken()
+    return 'failed' as const
   }
-  return created ? 'created' as const : 'signed-in' as const
+  return 'created' as const
 }
 
 export async function ownerReady(fetcher: FetchLike = fetch) {
@@ -331,11 +354,72 @@ export async function submitPrivacy(kind: 'export' | 'delete', fetcher: FetchLik
   return created?.status === 200
 }
 
-export async function listFeedback(fetcher: FetchLike = fetch) {
+export interface SharedFeedback {
+  id: string
+  at: string
+  text: string
+  status: 'open' | 'doing' | 'done'
+  note: string
+  seatId: string
+  label: string
+}
+
+export interface SharedPrivacy {
+  id: string
+  at: string
+  kind: 'export' | 'delete'
+  status: 'queued' | 'done' | 'blocked'
+  outcome: string
+  seatId: string
+}
+
+function listDocs(data: { documents?: { name?: string; fields?: Record<string, unknown> }[] }) {
+  return (data.documents ?? []).map((doc) => readDoc(doc)).filter((row): row is { id: string } & Record<string, unknown> => Boolean(row))
+}
+
+export async function listFeedback(fetcher: FetchLike = fetch): Promise<SharedFeedback[] | null> {
   const result = await authed(fetcher, 'owner', `${base()}/feedback?pageSize=100`)
   if (!result || result.status !== 200) return null
-  const docs = (result.data as { documents?: { name?: string; fields?: Record<string, unknown> }[] }).documents ?? []
-  return docs.map((doc) => readDoc(doc)).filter(Boolean)
+  return listDocs(result.data as { documents?: { name?: string; fields?: Record<string, unknown> }[] }).map((row) => ({
+    id: row.id,
+    at: String(row.at ?? ''),
+    text: String(row.text ?? ''),
+    status: row.status === 'doing' || row.status === 'done' ? row.status : 'open',
+    note: String(row.note ?? ''),
+    seatId: String(row.seatId ?? ''),
+    label: String(row.label ?? ''),
+  }))
+}
+
+export async function updateFeedback(id: string, status: SharedFeedback['status'], note: string, fetcher: FetchLike = fetch) {
+  const mask = 'updateMask.fieldPaths=status&updateMask.fieldPaths=note'
+  const result = await authed(fetcher, 'owner', `${base()}/feedback/${id}?${mask}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ fields: fieldsOf({ status, note }) }),
+  })
+  return result?.status === 200
+}
+
+export async function listPrivacy(fetcher: FetchLike = fetch): Promise<SharedPrivacy[] | null> {
+  const result = await authed(fetcher, 'owner', `${base()}/privacyRequests?pageSize=100`)
+  if (!result || result.status !== 200) return null
+  return listDocs(result.data as { documents?: { name?: string; fields?: Record<string, unknown> }[] }).map((row) => ({
+    id: row.id,
+    at: String(row.at ?? ''),
+    kind: row.kind === 'delete' ? 'delete' : 'export',
+    status: row.status === 'done' || row.status === 'blocked' ? row.status : 'queued',
+    outcome: String(row.outcome ?? ''),
+    seatId: String(row.seatId ?? ''),
+  }))
+}
+
+export async function updatePrivacy(id: string, status: SharedPrivacy['status'], outcome: string, fetcher: FetchLike = fetch) {
+  const mask = 'updateMask.fieldPaths=status&updateMask.fieldPaths=outcome'
+  const result = await authed(fetcher, 'owner', `${base()}/privacyRequests/${id}?${mask}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ fields: fieldsOf({ status, outcome }) }),
+  })
+  return result?.status === 200
 }
 
 export async function updateSeat(seat: SeatRecord, keys: (keyof SeatRecord)[], fetcher: FetchLike = fetch) {

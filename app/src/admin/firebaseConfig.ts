@@ -1,9 +1,9 @@
 /**
  * Temporary shared project. Swap this object when Pawlog moves to its own project.
- * apiKey is the Pawlog web client key, not a model key. Leave it empty until that key is pasted here.
+ * apiKey is the Pawlog web client key, not a model key.
  */
 export const firebaseConfig = {
-  apiKey: '',
+  apiKey: 'AIzaSyB9u2m70nkWPGipFb9fCI44UkACYkFyC7c',
   authDomain: 'kevin-455a3.firebaseapp.com',
   projectId: 'kevin-455a3',
   storageBucket: 'kevin-455a3.firebasestorage.app',
