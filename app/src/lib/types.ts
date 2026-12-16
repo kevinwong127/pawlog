@@ -82,6 +82,26 @@ export interface AidQA {
   [key: string]: unknown
 }
 
+export interface ChatDraft {
+  type: 'record' | 'expense'
+  recordType?: string
+  value?: number
+  amount?: number
+  category?: string
+  note: string
+}
+
+/** Live assistant thread. aidQA stays an archive of question and answer pairs. */
+export interface ChatTurn {
+  id: string
+  petId: string
+  role: 'user' | 'assistant'
+  text: string
+  emergency?: boolean
+  draft?: ChatDraft
+  saved?: boolean
+}
+
 export interface CaseItem {
   id: string
   petId: string
@@ -109,6 +129,7 @@ export interface PawDB {
   funds: Record<string, unknown>
   cases: CaseItem[]
   aidQA: AidQA[]
+  chats: ChatTurn[]
   foodStocks: Record<string, unknown>
   vaccines: Vaccine[]
   doseChecks: DoseCheck[]

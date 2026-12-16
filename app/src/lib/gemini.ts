@@ -3,6 +3,7 @@ import { isKnowledgeQuestion } from './intent'
 import { doseGroups } from './meds'
 import { SAFETY_RULES } from './safety'
 import { expenseSum, recentValues, sumRecords } from './stats'
+import type { ChatLine } from './chat'
 import type { PawDB, Pet } from './types'
 
 export const GEMINI_MODEL = 'gemini-3.8-flash'
@@ -22,6 +23,8 @@ export function buildSystemPrompt(pet: Pet, db: PawDB, question: string, now = n
   const knowledge = isKnowledgeQuestion(question)
   const lines = [
     SAFETY_RULES,
+    '最新一問先答。跟進只答呢一問，用上文明白講緊咩，唔好把上一則答案再貼一次，除非用家叫你重複。',
+    '藥物、呼吸、體重、便便、開支嘅數字只可以引用檔案。上文講過但檔案冇嘅數，唔好照抄。',
     '',
     '【呢隻寵物嘅檔案，只可以引用呢度嘅數字】',
     `名字：${pet.name}`,
@@ -83,10 +86,24 @@ function readGeminiText(data: { candidates?: { content?: { parts?: GeminiPart[] 
     .trim()
 }
 
-export async function askGemini(apiKey: string, system: string, question: string, fetchImpl: typeof fetch = fetch) {
+function conversationContents(history: ChatLine[], question: string) {
+  const turns = [
+    ...history.slice(-12).map((turn) => ({ role: turn.role === 'assistant' ? 'model' : 'user', text: turn.text.slice(0, 2000) })),
+    { role: 'user', text: question },
+  ]
+  const contents: { role: string; parts: { text: string }[] }[] = []
+  for (const turn of turns) {
+    const last = contents[contents.length - 1]
+    if (last && last.role === turn.role) last.parts[0].text += `\n${turn.text}`
+    else contents.push({ role: turn.role, parts: [{ text: turn.text }] })
+  }
+  return contents
+}
+
+export async function askGemini(apiKey: string, system: string, question: string, fetchImpl: typeof fetch = fetch, history: ChatLine[] = []) {
   const response = await geminiFetch(apiKey, {
     system_instruction: { parts: [{ text: system }] },
-    contents: [{ role: 'user', parts: [{ text: question }] }],
+    contents: conversationContents(history, question),
     generationConfig: { temperature: 0.4, maxOutputTokens: 4096 },
   }, fetchImpl, 30000)
   const data = (await response.json().catch(() => ({}))) as {

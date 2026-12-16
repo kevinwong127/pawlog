@@ -1,21 +1,12 @@
 import { useRef, useState } from 'react'
-import { answerLocal, type LocalReply } from '../lib/answer'
+import { answerLocal } from '../lib/answer'
+import { chatThread } from '../lib/chat'
 import { askGemini, askGeminiImage, buildSystemPrompt, GeminiError } from '../lib/gemini'
 import { parsePhotoJson, PHOTO_PROMPT, resizeImage } from '../lib/photo'
 import { loadAi } from '../lib/storage'
-import { formatDate } from '../lib/dates'
+import { formatDate, uid } from '../lib/dates'
 import { useStore } from '../store'
-
-interface ChatMessage {
-  id: number
-  role: 'user' | 'assistant'
-  text: string
-  emergency?: boolean
-  draft?: LocalReply['draft']
-  saved?: boolean
-}
-
-let chatSeq = 1
+import type { ChatTurn } from '../lib/types'
 
 interface SpeechRec {
   lang: string
@@ -32,7 +23,7 @@ export function Assistant({ initialQuestion = '' }: { initialQuestion?: string }
   const { active, db } = store
   const [text, setText] = useState(initialQuestion)
   const [busy, setBusy] = useState(false)
-  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [confirmClear, setConfirmClear] = useState(false)
   const [hint, setHint] = useState('')
   const [guide, setGuide] = useState(0)
   const [symptom, setSymptom] = useState('嘔吐')
@@ -43,6 +34,7 @@ export function Assistant({ initialQuestion = '' }: { initialQuestion?: string }
 
   if (!active) return null
   const pet = active
+  const messages = chatThread(db, pet.id)
   const suggestions = [
     `${active.name} 食緊咩藥？要注意咩？`,
     '近幾日呼吸率點？',
@@ -56,34 +48,35 @@ export function Assistant({ initialQuestion = '' }: { initialQuestion?: string }
     if (!question || busy) return
     setText('')
     setBusy(true)
-    const local = answerLocal(question, pet, db)
-    const next: ChatMessage[] = [...messages, { id: chatSeq++, role: 'user', text: question }]
-    setMessages(next)
+    const history = messages.map((turn) => ({ role: turn.role, text: turn.text }))
+    const local = answerLocal(question, pet, db, new Date(), history)
+    const userTurn: ChatTurn = { id: uid('chat-'), petId: pet.id, role: 'user', text: question }
+    const pending = [...messages, userTurn]
+    store.saveChat(pet.id, pending)
     const ai = loadAi(localStorage)
     const keepLocal = !ai || local.preferLocal || local.kind === 'query' || local.kind === 'record' || local.kind === 'expense'
     try {
       if (keepLocal && !local.emergency) {
-        push(next, local.text, local)
+        push(pending, local.text, local)
         return
       }
       if (!ai) {
-        push(next, local.text, local)
+        push(pending, local.text, local)
         return
       }
-      const remote = await askGemini(ai.apiKey, buildSystemPrompt(pet, db, question), question)
+      const remote = await askGemini(ai.apiKey, buildSystemPrompt(pet, db, question), question, fetch, history)
       const combined = local.emergency ? `${local.text}\n\n補充（仍然唔係診斷）：\n${remote}` : remote
-      push(next, combined, { ...local, text: combined })
+      push(pending, combined, local, combined)
     } catch {
-      push(next, local.text, local)
+      push(pending, local.text, local)
     } finally {
       setBusy(false)
     }
   }
 
-  function push(base: ChatMessage[], textOut: string, local: LocalReply) {
-    const message: ChatMessage = { id: chatSeq++, role: 'assistant', text: textOut, emergency: local.emergency, draft: local.draft }
-    setMessages([...base, message])
-    store.rememberAnswer(base[base.length - 1]?.text ?? '', textOut)
+  function push(base: ChatTurn[], textOut: string, local: { emergency?: boolean; draft?: ChatTurn['draft'] }, archived = textOut) {
+    const message: ChatTurn = { id: uid('chat-'), petId: pet.id, role: 'assistant', text: textOut, emergency: local.emergency, draft: local.draft }
+    store.recordExchange(pet.id, [...base, message], base[base.length - 1]?.text ?? '', archived)
   }
 
   async function readPhoto(file: File) {
@@ -157,8 +150,16 @@ export function Assistant({ initialQuestion = '' }: { initialQuestion?: string }
       <section className="card">
         <div className="pet-head">
           <h2>助手 · {active.name}</h2>
+          {messages.length > 0 && !confirmClear ? <button className="btn quiet" type="button" data-testid="clear-chat" onClick={() => setConfirmClear(true)}>清除對話</button> : null}
         </div>
-        <p className="muted">日常照顧都可以問。問紀錄就跟檔案，唔會估數字，亦唔會取代獸醫。</p>
+        <p className="muted">日常照顧都可以問。問紀錄就跟檔案，唔會估數字，亦唔會取代獸醫。離開呢頁都會記得頭先講過嘅嘢。</p>
+        {confirmClear ? (
+          <div className="row" style={{ marginTop: 8 }}>
+            <p className="muted">只清除呢隻毛孩嘅對話，藥物同紀錄會留低。</p>
+            <button className="btn danger" type="button" data-testid="confirm-clear-chat" onClick={() => { store.clearChat(pet.id); setConfirmClear(false) }}>清除</button>
+            <button className="btn secondary" type="button" onClick={() => setConfirmClear(false)}>留低</button>
+          </div>
+        ) : null}
       </section>
       <div className="row" style={{ marginTop: 12 }}>
         <button className="btn secondary" type="button" onClick={() => fileRef.current?.click()}>影相</button>
@@ -205,7 +206,7 @@ export function Assistant({ initialQuestion = '' }: { initialQuestion?: string }
                     if (message.draft?.type === 'expense' && message.draft.amount) {
                       store.addExpense({ amount: message.draft.amount, category: message.draft.category ?? '其他', note: message.draft.note })
                     }
-                    setMessages((current) => current.map((item) => item.id === message.id ? { ...item, saved: true } : item))
+                    store.saveChat(pet.id, messages.map((item) => item.id === message.id ? { ...item, saved: true } : item))
                   }}
                 >確認寫入</button>
               </div>

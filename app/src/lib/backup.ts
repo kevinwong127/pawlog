@@ -13,8 +13,8 @@ export interface PawlogBackup {
   db: PawDB
 }
 
-const KNOWN = new Set(['pets', 'records', 'expenses', 'sessions', 'funds', 'cases', 'aidQA', 'foodStocks', 'vaccines', 'doseChecks'])
-const SCOPED = ['records', 'expenses', 'sessions', 'cases', 'aidQA', 'vaccines', 'doseChecks'] as const
+const KNOWN = new Set(['pets', 'records', 'expenses', 'sessions', 'funds', 'cases', 'aidQA', 'chats', 'foodStocks', 'vaccines', 'doseChecks'])
+const SCOPED = ['records', 'expenses', 'sessions', 'cases', 'aidQA', 'chats', 'vaccines', 'doseChecks'] as const
 
 export function createBackup(db: PawDB, now = new Date()): PawlogBackup {
   return {
