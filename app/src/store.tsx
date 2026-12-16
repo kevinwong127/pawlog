@@ -2,8 +2,9 @@ import { createContext, useContext, useState, type ReactNode } from 'react'
 import { installDemo, type DemoKind } from './lib/demo'
 import { addDays, formatDate, formatTime, startOfDay, uid } from './lib/dates'
 import { checkInDose, syncMedFlags } from './lib/meds'
+import { withChatThread, withoutChatThread } from './lib/chat'
 import { loadActivePetId, loadDb, saveActivePetId, saveDb, withoutDemo } from './lib/storage'
-import type { FoodStock, Fund, Med, PawDB, Pet, Species, TrainSession } from './lib/types'
+import type { ChatTurn, FoodStock, Fund, Med, PawDB, Pet, Species, TrainSession } from './lib/types'
 
 interface Store {
   ok: boolean
@@ -30,6 +31,9 @@ interface Store {
   setInsurance: (petId: string, insurance: Pet['insurance']) => void
   addSession: (input: Omit<TrainSession, 'id' | 'date'> & { date?: string }) => void
   rememberAnswer: (question: string, answer: string) => void
+  saveChat: (petId: string, turns: ChatTurn[]) => void
+  recordExchange: (petId: string, turns: ChatTurn[], question: string, answer: string) => void
+  clearChat: (petId: string) => void
   replaceDb: (next: PawDB) => void
 }
 
@@ -176,6 +180,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       next.aidQA.unshift({ id: uid('qa-'), petId: active.id, date: formatDate(now), time: formatTime(now), question, answer })
       commit(next, active.id)
     },
+    saveChat: (petId, turns) => commit(withChatThread(db, petId, turns), petId),
+    recordExchange: (petId, turns, question, answer) => {
+      const now = new Date()
+      const next = withChatThread(structuredClone(db), petId, turns)
+      next.aidQA.unshift({ id: uid('qa-'), petId, date: formatDate(now), time: formatTime(now), question, answer })
+      commit(next, petId)
+    },
+    clearChat: (petId) => commit(withoutChatThread(db, petId), petId),
   }
 
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>

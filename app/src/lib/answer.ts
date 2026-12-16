@@ -1,3 +1,4 @@
+import { focusedFollowUp, inheritedRecordQuestion, type ChatLine } from './chat'
 import { guideForQuestion, openPetAnswer } from './careGuide'
 import { periodLabel } from './dates'
 import { classifyIntent, type PeriodWord } from './intent'
@@ -170,9 +171,19 @@ function careText(db: PawDB, pet: Pet, question: string, now: Date) {
   return lines.filter(Boolean).join('\n')
 }
 
-export function answerLocal(question: string, pet: Pet, db: PawDB, now = new Date()): LocalReply {
+export function answerLocal(question: string, pet: Pet, db: PawDB, now = new Date(), history: ChatLine[] = []): LocalReply {
   const flag = matchedRedFlag(question)
   if (flag) return { text: emergencyText(db, pet, flag, now), emergency: true, kind: 'emergency' }
+
+  const inherited = inheritedRecordQuestion(question, history)
+  if (inherited) {
+    const inheritedIntent = classifyIntent(inherited)
+    if (inheritedIntent?.intent === 'query') {
+      return { text: queryText(db, pet, inheritedIntent.query.about, inheritedIntent.query.period, now), emergency: false, kind: 'query' }
+    }
+  }
+  const focused = focusedFollowUp(question, history, pet)
+  if (focused) return { text: focused, emergency: false, kind: 'knowledge', preferLocal: true }
 
   const intent = classifyIntent(question)
   if (intent?.intent === 'query') {

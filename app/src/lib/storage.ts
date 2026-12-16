@@ -1,4 +1,4 @@
-import { DB_KEY, AI_KEY, ACTIVE_PET_KEY, isDemoPet, type Med, type PawDB, type Pet } from './types'
+import { DB_KEY, AI_KEY, ACTIVE_PET_KEY, isDemoPet, type ChatDraft, type ChatTurn, type Med, type PawDB, type Pet } from './types'
 
 export interface Kv {
   getItem(key: string): string | null
@@ -15,6 +15,7 @@ export function emptyDb(): PawDB {
     funds: {},
     cases: [],
     aidQA: [],
+    chats: [],
     foodStocks: {},
     vaccines: [],
     doseChecks: [],
@@ -46,6 +47,25 @@ function normalizePet(raw: Partial<Pet>): Pet {
   }
 }
 
+function normalizeChat(raw: unknown): ChatTurn | null {
+  if (!raw || typeof raw !== 'object') return null
+  const row = raw as Partial<ChatTurn>
+  if ((row.role !== 'user' && row.role !== 'assistant') || typeof row.text !== 'string' || typeof row.petId !== 'string') return null
+  const draft = row.draft
+  const safeDraft: ChatDraft | undefined = draft && (draft.type === 'record' || draft.type === 'expense') && typeof draft.note === 'string'
+    ? { type: draft.type, recordType: draft.recordType, value: draft.value, amount: draft.amount, category: draft.category, note: draft.note }
+    : undefined
+  return {
+    id: String(row.id ?? `chat-${row.petId}-${row.role}`),
+    petId: row.petId,
+    role: row.role,
+    text: row.text,
+    emergency: row.emergency ? true : undefined,
+    draft: safeDraft,
+    saved: row.saved ? true : undefined,
+  }
+}
+
 export function normalizeDb(raw: Record<string, unknown>): PawDB {
   const pets = Array.isArray(raw.pets) ? raw.pets.map((pet) => normalizePet(pet as Partial<Pet>)) : []
   return {
@@ -57,6 +77,7 @@ export function normalizeDb(raw: Record<string, unknown>): PawDB {
     funds: raw.funds && typeof raw.funds === 'object' ? (raw.funds as Record<string, unknown>) : {},
     cases: Array.isArray(raw.cases) ? (raw.cases as PawDB['cases']) : [],
     aidQA: Array.isArray(raw.aidQA) ? (raw.aidQA as PawDB['aidQA']) : [],
+    chats: Array.isArray(raw.chats) ? raw.chats.map(normalizeChat).filter((row): row is ChatTurn => row !== null) : [],
     foodStocks: raw.foodStocks && typeof raw.foodStocks === 'object' ? (raw.foodStocks as Record<string, unknown>) : {},
     vaccines: Array.isArray(raw.vaccines) ? (raw.vaccines as PawDB['vaccines']) : [],
     doseChecks: Array.isArray(raw.doseChecks) ? (raw.doseChecks as PawDB['doseChecks']) : [],
@@ -99,6 +120,7 @@ export function withoutDemo(db: PawDB): PawDB {
     sessions: keep(db.sessions as { petId?: string }[]),
     cases: keep(db.cases),
     aidQA: keep(db.aidQA),
+    chats: keep(db.chats ?? []),
     vaccines: keep(db.vaccines),
     doseChecks: keep(db.doseChecks),
     funds,

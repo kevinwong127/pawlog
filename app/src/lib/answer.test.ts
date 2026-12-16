@@ -93,6 +93,35 @@ describe('pet care questions', () => {
     expect(grape.text).toContain('獸醫')
   })
 
+  it('answers whether to bring water without repeating the outing script', () => {
+    const first = answerLocal('我想帶豆豆出街，可以當一次短途出門', pet, db, now)
+    expect(first.text).toContain('便便袋')
+    const follow = answerLocal('要帶水嗎', pet, db, now, [
+      { role: 'user', text: '我想帶豆豆出街，可以當一次短途出門' },
+      { role: 'assistant', text: '便便共 99 次。' + first.text },
+    ])
+    expect(follow.text.startsWith('要帶')).toBe(true)
+    expect(follow.text).toContain('水')
+    expect(follow.text).toContain('摺疊碗')
+    expect(follow.text).not.toContain('便便袋')
+    expect(follow.text).not.toContain('你可以咁介紹')
+    expect(follow.text).not.toContain('接住頭先')
+    expect(follow.text).not.toContain('99')
+    expect(follow.text.length).toBeLessThan(first.text.length)
+  })
+
+  it('a count follow-up uses the file and does not copy a number from the previous reply', () => {
+    const history = [
+      { role: 'user' as const, text: '今個月便便幾多次' },
+      { role: 'assistant' as const, text: '便便共 99 次' },
+    ]
+    const reply = answerLocal('再講一次幾多次', pet, db, now, history)
+    expect(reply.kind).toBe('query')
+    expect(reply.text).toContain('便便共 0 次')
+    expect(reply.text).not.toContain('99')
+    expect(reply.text).not.toContain('便便袋')
+  })
+
   it('still answers an unmatched pet question instead of sending the person away', () => {
     const reply = answerLocal('新屋企點樣幫佢適應', pet, db, now)
     expect(reply.text).toContain(pet.name)
@@ -128,6 +157,8 @@ describe('gemini prompt', () => {
     expect(prompt).toContain('禁止編造')
     expect(prompt).toContain('日常照顧')
     expect(prompt).toContain('具體有用')
+    expect(prompt).toContain('最新一問')
+    expect(prompt).toContain('唔好照抄')
     expect(prompt).toContain('Clopidogrel')
     expect(prompt).not.toMatch(/便便共/)
     expect(prompt).not.toMatch(/AIza/)
