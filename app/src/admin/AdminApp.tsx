@@ -1,0 +1,469 @@
+import { useEffect, useState } from 'react'
+import {
+  can,
+  demoOverview,
+  FEEDBACK_LABEL,
+  feedbackRows,
+  hashPassphrase,
+  idleExpired,
+  newSalt,
+  openFeedbackCount,
+  ROLE_LABEL,
+  summarizeUsage,
+  type AdminRole,
+  type FeedbackStatus,
+} from './logic'
+import {
+  APP_UPDATED,
+  APP_VERSION,
+  appendInbox,
+  emptyAdmin,
+  loadAdmin,
+  loadInbox,
+  loadSession,
+  loadUsage,
+  saveAdmin,
+  saveSession,
+  type AdminDb,
+  type AdminSession,
+  type TrialSeat,
+} from './store'
+
+type Section = 'overview' | 'seats' | 'usage' | 'safety' | 'announce' | 'feedback' | 'version' | 'privacy' | 'access'
+
+const NAV: { id: Section; label: string }[] = [
+  { id: 'overview', label: '概況' },
+  { id: 'seats', label: '試用名單' },
+  { id: 'usage', label: '助手用量' },
+  { id: 'safety', label: '答案安全' },
+  { id: 'announce', label: '公告' },
+  { id: 'feedback', label: '意見' },
+  { id: 'version', label: '版本' },
+  { id: 'privacy', label: '私隱' },
+  { id: 'access', label: '權限' },
+]
+
+export function isAdminHash(hash = window.location.hash) {
+  return hash === '#/admin' || hash.startsWith('#/admin/')
+}
+
+export function AdminApp({ onExit }: { onExit: () => void }) {
+  const [db, setDb] = useState(() => loadAdmin(localStorage))
+  const [session, setSession] = useState<AdminSession | null>(() => loadSession(sessionStorage))
+  const [section, setSection] = useState<Section>('overview')
+  const [preview, setPreview] = useState(false)
+  const [now, setNow] = useState(() => Date.now())
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30000)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  const account = db.accounts.find((item) => item.id === session?.accountId) ?? null
+  const locked = !session || !account || idleExpired(session.lastActive, db.idleMinutes, now)
+
+  function commit(next: AdminDb, action: string) {
+    if (!session || session.role === 'support') return
+    const stamped = {
+      ...next,
+      log: [{ id: `log-${Date.now()}`, at: new Date().toISOString(), actor: session.name, role: session.role, action }, ...next.log].slice(0, 200),
+    }
+    saveAdmin(localStorage, stamped)
+    setDb(stamped)
+    touch()
+  }
+
+  function touch() {
+    if (!session) return
+    const next = { ...session, lastActive: Date.now() }
+    saveSession(sessionStorage, next)
+    setSession(next)
+  }
+
+  if (db.accounts.length === 0) return <Setup onReady={(next) => { setDb(next); setSession(loadSession(sessionStorage)) }} />
+  if (locked || !session || !account) {
+    return <Gate db={db} onEnter={(next) => { setSession(next); setNow(Date.now()) }} />
+  }
+
+  const role = session.role
+  return (
+    <main className="admin-app" data-testid="admin-app">
+      <header className="admin-mast">
+        <div>
+          <p className="mast-kicker">智絆</p>
+          <h1>管理</h1>
+          <p className="muted">未有連接共用後台。呢度嘅名單同開關只留喺呢部機，睇唔到其他試用者，亦睇唔到毛孩病歷。</p>
+        </div>
+        <div className="row">
+          <span className="pill">{ROLE_LABEL[role]} · {session.name}</span>
+          <button className="btn secondary" type="button" onClick={() => { saveSession(sessionStorage, null); setSession(null) }}>鎖上</button>
+          <button className="btn quiet" type="button" onClick={onExit}>返回 App</button>
+        </div>
+      </header>
+      <nav className="admin-nav">
+        {NAV.map((item) => (
+          <button key={item.id} type="button" className={section === item.id ? 'on' : ''} data-testid={`admin-${item.id}`} onClick={() => { setSection(item.id); touch() }}>{item.label}</button>
+        ))}
+      </nav>
+      {section === 'overview' ? <Overview db={db} preview={preview} onPreview={setPreview} /> : null}
+      {section === 'seats' ? <Seats db={db} role={role} onSave={commit} /> : null}
+      {section === 'usage' ? <Usage db={db} role={role} onSave={commit} /> : null}
+      {section === 'safety' ? <Safety /> : null}
+      {section === 'announce' ? <Announcements db={db} role={role} onSave={commit} /> : null}
+      {section === 'feedback' ? <Feedback db={db} role={role} onSave={commit} /> : null}
+      {section === 'version' ? <Version db={db} role={role} onSave={commit} /> : null}
+      {section === 'privacy' ? <Privacy db={db} role={role} onSave={commit} /> : null}
+      {section === 'access' ? <Access db={db} role={role} onSave={commit} /> : null}
+    </main>
+  )
+}
+
+function Setup({ onReady }: { onReady: (db: AdminDb) => void }) {
+  const [name, setName] = useState('')
+  const [pass, setPass] = useState('')
+  const [error, setError] = useState('')
+  return (
+    <main className="admin-app">
+      <section className="card stack">
+        <p className="mast-kicker">智絆</p>
+        <h1>建立管理入口</h1>
+        <p className="muted">只係呢部機用。密碼唔會上傳，亦唔會寫入毛孩檔案。其他同事要各自喺自己部機建立，直至連接共用後台。</p>
+        <form className="stack" onSubmit={async (event) => {
+          event.preventDefault()
+          if (name.trim().length < 1 || pass.trim().length < 8) {
+            setError('名稱要填，密碼至少 8 個字。')
+            return
+          }
+          const salt = newSalt()
+          const db = emptyAdmin()
+          const account = { id: `adm-${Date.now()}`, name: name.trim(), role: 'owner' as const, salt, passHash: await hashPassphrase(pass.trim(), salt) }
+          db.accounts = [account]
+          db.log = [{ id: `log-${Date.now()}`, at: new Date().toISOString(), actor: account.name, role: 'owner', action: '建立管理入口' }]
+          saveAdmin(localStorage, db)
+          saveSession(sessionStorage, { accountId: account.id, name: account.name, role: 'owner', lastActive: Date.now() })
+          onReady(loadAdmin(localStorage))
+        }}>
+          <label>你嘅名稱<input value={name} onChange={(event) => setName(event.target.value)} autoComplete="username" /></label>
+          <label>呢部機嘅密碼<input type="password" value={pass} onChange={(event) => setPass(event.target.value)} autoComplete="new-password" /></label>
+          {error ? <p className="banner alert">{error}</p> : null}
+          <button className="btn" type="submit">建立負責人</button>
+        </form>
+      </section>
+    </main>
+  )
+}
+
+function Gate({ db, onEnter }: { db: AdminDb; onEnter: (session: AdminSession) => void }) {
+  const [name, setName] = useState(db.accounts[0]?.name ?? '')
+  const [pass, setPass] = useState('')
+  const [error, setError] = useState('')
+  return (
+    <main className="admin-app">
+      <section className="card stack">
+        <p className="mast-kicker">智絆</p>
+        <h1>管理入口</h1>
+        <p className="muted">閒置超過 {db.idleMinutes} 分鐘會鎖上。呢度唔係毛孩主人登入。</p>
+        <form className="stack" onSubmit={async (event) => {
+          event.preventDefault()
+          const account = db.accounts.find((item) => item.name === name.trim())
+          if (!account || await hashPassphrase(pass, account.salt) !== account.passHash) {
+            setError('名稱或密碼唔啱。')
+            return
+          }
+          const session = { accountId: account.id, name: account.name, role: account.role, lastActive: Date.now() }
+          saveSession(sessionStorage, session)
+          onEnter(session)
+        }}>
+          <label>名稱
+            <select value={name} onChange={(event) => setName(event.target.value)}>
+              {db.accounts.map((item) => <option key={item.id}>{item.name}</option>)}
+            </select>
+          </label>
+          <label>密碼<input type="password" value={pass} onChange={(event) => setPass(event.target.value)} autoComplete="current-password" /></label>
+          {error ? <p className="banner alert">{error}</p> : null}
+          <button className="btn" type="submit">進入</button>
+        </form>
+      </section>
+    </main>
+  )
+}
+
+function Overview({ db, preview, onPreview }: { db: AdminDb; preview: boolean; onPreview: (value: boolean) => void }) {
+  const usage = summarizeUsage(loadUsage(localStorage))
+  const open = openFeedbackCount(feedbackRows(loadInbox(localStorage), db.feedback))
+  const demo = demoOverview()
+  return (
+    <section>
+      <h2>概況</h2>
+      <p className="muted">真實共用用量未有連接。下面數字只計呢部機今日嘅助手呼叫，唔係一百位試用者。</p>
+      {usage.todayCalls === 0 ? <p className="banner" data-testid="admin-empty">未有用量。唔會用示範數字充當真實使用。</p> : null}
+      {usage.alert ? <p className="banner alert">{usage.alert}</p> : null}
+      <div className="admin-metrics">
+        <Metric label="今日使用者" value={usage.thisBrowserUsed ? '呢部機 1' : '0'} />
+        <Metric label="助手呼叫" value={String(usage.todayCalls)} />
+        <Metric label="估計費用" value="未有連接" />
+        <Metric label="失敗" value={String(usage.todayFailures)} />
+        <Metric label="未完成意見" value={String(open)} />
+      </div>
+      <button className="btn secondary" type="button" data-testid="admin-preview" onClick={() => onPreview(!preview)}>{preview ? '收起示範版面' : '睇示範版面'}</button>
+      {preview ? (
+        <section className="card" data-testid="admin-demo">
+          <p className="pill">示範</p>
+          <p className="muted">以下係版面預覽，唔係真實用量，亦未有寫入紀錄。</p>
+          {demo.alert ? <p className="banner alert">{demo.alert}</p> : null}
+          <div className="admin-metrics">
+            <Metric label="今日使用者（示範）" value={String(demo.todayUsers)} />
+            <Metric label="助手呼叫（示範）" value={String(demo.calls)} />
+            <Metric label="估計費用（示範）" value={`HK$ ${demo.costHkd}`} />
+            <Metric label="失敗（示範）" value={String(demo.failures)} />
+            <Metric label="未完成意見（示範）" value={String(demo.openFeedback)} />
+          </div>
+        </section>
+      ) : null}
+    </section>
+  )
+}
+
+function Metric({ label, value }: { label: string; value: string }) {
+  return <div className="metric"><span>{label}</span><strong>{value}</strong></div>
+}
+
+function Seats({ db, role, onSave }: { db: AdminDb; role: AdminRole; onSave: (db: AdminDb, action: string) => void }) {
+  const [label, setLabel] = useState('')
+  const [expiresOn, setExpiresOn] = useState('2026-12-31')
+  const [deviceLimit, setDeviceLimit] = useState(2)
+  const allowed = can(role, 'seats')
+  return (
+    <section className="stack">
+      <h2>試用名單</h2>
+      <p className="muted">約一百人嘅公司試點可以喺度記低邀請碼。未有連接後台，所以唔會限制其他手機，亦唔會顯示毛孩紀錄。最後使用時間會留空。</p>
+      <form className="card stack" onSubmit={(event) => {
+        event.preventDefault()
+        if (!allowed || !label.trim()) return
+        const seat: TrialSeat = {
+          id: `seat-${Date.now()}`,
+          code: `PL-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
+          label: label.trim(),
+          status: 'enabled',
+          expiresOn,
+          deviceLimit,
+        }
+        onSave({ ...db, seats: [seat, ...db.seats] }, `新增試用 ${seat.label}`)
+        setLabel('')
+      }}>
+        <label>稱呼（唔好寫病歷）<input value={label} onChange={(event) => setLabel(event.target.value)} /></label>
+        <label>到期<input type="date" value={expiresOn} onChange={(event) => setExpiresOn(event.target.value)} /></label>
+        <label>裝置上限<input type="number" min={1} max={5} value={deviceLimit} onChange={(event) => setDeviceLimit(Number(event.target.value) || 1)} /></label>
+        <button className="btn" type="submit" disabled={!allowed}>產生邀請碼</button>
+      </form>
+      {db.seats.length === 0 ? <p className="muted">未有試用碼。</p> : db.seats.map((seat) => (
+        <article className="card" key={seat.id}>
+          <strong>{seat.label}</strong>
+          <p>碼 {seat.code} · {seat.status === 'enabled' ? '啟用' : '暫停'} · 到期 {seat.expiresOn} · 裝置上限 {seat.deviceLimit}（未強制）</p>
+          <p className="muted">最後使用：{seat.lastUsedAt ?? '未有連接'}</p>
+          <button className="btn secondary" type="button" disabled={!allowed} onClick={() => {
+            const status = seat.status === 'enabled' ? 'paused' : 'enabled'
+            onSave({ ...db, seats: db.seats.map((item) => item.id === seat.id ? { ...item, status } : item) }, `${status === 'paused' ? '暫停' : '啟用'}試用 ${seat.label}`)
+          }}>{seat.status === 'enabled' ? '暫停' : '啟用'}</button>
+        </article>
+      ))}
+    </section>
+  )
+}
+
+function Usage({ db, role, onSave }: { db: AdminDb; role: AdminRole; onSave: (db: AdminDb, action: string) => void }) {
+  const usage = summarizeUsage(loadUsage(localStorage))
+  const allowed = can(role, 'pause')
+  return (
+    <section className="stack">
+      <h2>助手用量</h2>
+      <p className="muted">只計呢部機，唔會儲存問題內容。估計費用未有連接。暫停之後，紀錄同藥物仍然用得。</p>
+      <div className="admin-metrics">
+        <Metric label="今日呼叫" value={String(usage.todayCalls)} />
+        <Metric label="今個月" value={String(usage.monthCalls)} />
+        <Metric label="今日失敗" value={String(usage.todayFailures)} />
+        <Metric label="估計費用" value="未有連接" />
+      </div>
+      <label className="card">每人每日上限（0 代表唔限，只影響呢部機）
+        <input type="number" min={0} value={db.dailyCap} disabled={!allowed} onChange={(event) => onSave({ ...db, dailyCap: Math.max(0, Number(event.target.value) || 0) }, '更新每日上限')} />
+      </label>
+      <button className="btn" type="button" disabled={!allowed} data-testid="pause-assistant" onClick={() => onSave({ ...db, assistantPaused: !db.assistantPaused }, db.assistantPaused ? '恢復助手' : '暫停助手')}>
+        {db.assistantPaused ? '助手已暫停，撳此恢復' : '暫停助手'}
+      </button>
+    </section>
+  )
+}
+
+function Safety() {
+  const usage = summarizeUsage(loadUsage(localStorage))
+  return (
+    <section className="stack">
+      <h2>答案安全</h2>
+      <p className="muted">只記類型同次數。預設唔會儲存對話內容、病歷或相片。</p>
+      <div className="admin-metrics">
+        <Metric label="今日被擋" value={String(usage.todayBlocked)} />
+        <Metric label="今日失敗" value={String(usage.todayFailures)} />
+        <Metric label="今個月失敗" value={String(usage.monthFailures)} />
+      </div>
+      {usage.alert ? <p className="banner alert">{usage.alert}</p> : <p className="muted">未有異常跳升。</p>}
+    </section>
+  )
+}
+
+function Announcements({ db, role, onSave }: { db: AdminDb; role: AdminRole; onSave: (db: AdminDb, action: string) => void }) {
+  const [title, setTitle] = useState('')
+  const [body, setBody] = useState('')
+  const [startsAt, setStartsAt] = useState('2026-12-16T09:00')
+  const [endsAt, setEndsAt] = useState('2026-12-16T18:00')
+  const allowed = can(role, 'announce')
+  return (
+    <section className="stack">
+      <h2>公告</h2>
+      <p className="muted">生效期間會喺呢部機嘅 App 顯示。其他試用者未有連接，所以睇唔到。</p>
+      <form className="card stack" onSubmit={(event) => {
+        event.preventDefault()
+        if (!allowed || !title.trim() || !body.trim()) return
+        onSave({
+          ...db,
+          announcements: [{ id: `an-${Date.now()}`, title: title.trim(), body: body.trim(), startsAt, endsAt }, ...db.announcements],
+        }, `發布公告 ${title.trim()}`)
+        setTitle('')
+        setBody('')
+      }}>
+        <label>標題<input value={title} onChange={(event) => setTitle(event.target.value)} /></label>
+        <label>內容<textarea value={body} onChange={(event) => setBody(event.target.value)} /></label>
+        <label>開始<input type="datetime-local" value={startsAt} onChange={(event) => setStartsAt(event.target.value)} /></label>
+        <label>結束<input type="datetime-local" value={endsAt} onChange={(event) => setEndsAt(event.target.value)} /></label>
+        <button className="btn" type="submit" disabled={!allowed}>發布</button>
+      </form>
+      {db.announcements.map((item) => (
+        <article className="card" key={item.id}>
+          <strong>{item.title}</strong>
+          <p>{item.body}</p>
+          <p className="muted">{item.startsAt.replace('T', ' ')} 至 {item.endsAt.replace('T', ' ')}</p>
+          <button className="btn danger" type="button" disabled={!allowed} onClick={() => onSave({ ...db, announcements: db.announcements.filter((row) => row.id !== item.id) }, `移除公告 ${item.title}`)}>移除</button>
+        </article>
+      ))}
+    </section>
+  )
+}
+
+function Feedback({ db, role, onSave }: { db: AdminDb; role: AdminRole; onSave: (db: AdminDb, action: string) => void }) {
+  const rows = feedbackRows(loadInbox(localStorage), db.feedback)
+  const allowed = can(role, 'feedback')
+  return (
+    <section className="stack">
+      <h2>意見</h2>
+      <p className="muted">意見由 App 嘅檔案頁交來，只留喺呢部機。狀態可以改，唔會附帶病歷。</p>
+      {rows.length === 0 ? <p data-testid="feedback-empty">未有意見。</p> : rows.map((row) => (
+        <article className="card stack" key={row.id}>
+          <p>{row.text}</p>
+          <p className="muted">{new Date(row.at).toLocaleString('zh-HK')}</p>
+          <label>狀態
+            <select value={row.status} disabled={!allowed} onChange={(event) => {
+              const status = event.target.value as FeedbackStatus
+              onSave({ ...db, feedback: { ...db.feedback, [row.id]: { status, note: row.note } } }, `意見改為${FEEDBACK_LABEL[status]}`)
+            }}>
+              {(Object.keys(FEEDBACK_LABEL) as FeedbackStatus[]).map((status) => <option key={status} value={status}>{FEEDBACK_LABEL[status]}</option>)}
+            </select>
+          </label>
+          <label>內部備註
+            <input defaultValue={row.note} disabled={!allowed} onBlur={(event) => {
+              if (event.target.value === row.note) return
+              onSave({ ...db, feedback: { ...db.feedback, [row.id]: { status: row.status, note: event.target.value } } }, '更新意見備註')
+            }} />
+          </label>
+        </article>
+      ))}
+    </section>
+  )
+}
+
+function Version({ db, role, onSave }: { db: AdminDb; role: AdminRole; onSave: (db: AdminDb, action: string) => void }) {
+  const allowed = can(role, 'maintenance')
+  return (
+    <section className="stack">
+      <h2>版本同維護</h2>
+      <p>而家版本 {APP_VERSION}</p>
+      <p className="muted">最後更新 {APP_UPDATED}。維護模式只會擋呢部機嘅 App，管理入口仍然入到。</p>
+      <label>俾用家睇嘅句子
+        <textarea value={db.maintenanceMessage} disabled={!allowed} onChange={(event) => onSave({ ...db, maintenanceMessage: event.target.value }, '更新維護句子')} />
+      </label>
+      <button className="btn" type="button" disabled={!allowed} data-testid="toggle-maintenance" onClick={() => onSave({ ...db, maintenance: !db.maintenance }, db.maintenance ? '結束維護' : '開始維護')}>
+        {db.maintenance ? '維護中，撳此結束' : '開始維護'}
+      </button>
+    </section>
+  )
+}
+
+function Privacy({ db, role, onSave }: { db: AdminDb; role: AdminRole; onSave: (db: AdminDb, action: string) => void }) {
+  const allowed = can(role, 'privacy')
+  return (
+    <section className="stack">
+      <h2>私隱</h2>
+      <p className="muted">管理預設只睇用量、試用名單同意見。唔會打開病歷、相片或對話。匯出同刪除要人跟進，呢度只係排隊同記錄結果，唔會自動刪毛孩檔案。</p>
+      <div className="row">
+        <button className="btn secondary" type="button" disabled={!allowed} onClick={() => onSave({ ...db, privacy: [{ id: `pr-${Date.now()}`, at: new Date().toISOString(), kind: 'export', status: 'queued', outcome: '' }, ...db.privacy] }, '排隊匯出要求')}>排隊匯出</button>
+        <button className="btn danger" type="button" disabled={!allowed} onClick={() => onSave({ ...db, privacy: [{ id: `pr-${Date.now()}`, at: new Date().toISOString(), kind: 'delete', status: 'queued', outcome: '' }, ...db.privacy] }, '排隊刪除要求')}>排隊刪除</button>
+      </div>
+      {db.privacy.map((item) => (
+        <article className="card stack" key={item.id}>
+          <strong>{item.kind === 'export' ? '匯出' : '刪除'} · {item.status === 'queued' ? '待處理' : item.status === 'done' ? '已完成' : '未能處理'}</strong>
+          <p className="muted">{new Date(item.at).toLocaleString('zh-HK')}</p>
+          <label>結果
+            <input value={item.outcome} disabled={!allowed} onChange={(event) => onSave({
+              ...db,
+              privacy: db.privacy.map((row) => row.id === item.id ? { ...row, outcome: event.target.value, status: event.target.value ? 'done' : row.status } : row),
+            }, `記錄${item.kind === 'export' ? '匯出' : '刪除'}結果`)} />
+          </label>
+        </article>
+      ))}
+    </section>
+  )
+}
+
+function Access({ db, role, onSave }: { db: AdminDb; role: AdminRole; onSave: (db: AdminDb, action: string) => void }) {
+  const [name, setName] = useState('')
+  const [pass, setPass] = useState('')
+  const [nextRole, setNextRole] = useState<AdminRole>('support')
+  const allowed = can(role, 'accounts')
+  const policy = can(role, 'policy')
+  return (
+    <section className="stack">
+      <h2>權限與操作紀錄</h2>
+      <p className="muted">角色只係呢部機。閒置 {db.idleMinutes} 分鐘會鎖上。</p>
+      <label>閒置分鐘
+        <input type="number" min={5} max={120} value={db.idleMinutes} disabled={!policy} onChange={(event) => onSave({ ...db, idleMinutes: Math.min(120, Math.max(5, Number(event.target.value) || 15)) }, '更新閒置時間')} />
+      </label>
+      <form className="card stack" onSubmit={async (event) => {
+        event.preventDefault()
+        if (!allowed || name.trim().length < 1 || pass.trim().length < 8) return
+        if (db.accounts.some((item) => item.name === name.trim())) return
+        const salt = newSalt()
+        const account = { id: `adm-${Date.now()}`, name: name.trim(), role: nextRole, salt, passHash: await hashPassphrase(pass.trim(), salt) }
+        onSave({ ...db, accounts: [...db.accounts, account] }, `新增${ROLE_LABEL[nextRole]} ${account.name}`)
+        setName('')
+        setPass('')
+      }}>
+        <h3>加同事</h3>
+        <label>名稱<input value={name} onChange={(event) => setName(event.target.value)} /></label>
+        <label>角色
+          <select value={nextRole} onChange={(event) => setNextRole(event.target.value as AdminRole)}>
+            {(Object.keys(ROLE_LABEL) as AdminRole[]).map((item) => <option key={item} value={item}>{ROLE_LABEL[item]}</option>)}
+          </select>
+        </label>
+        <label>密碼<input type="password" value={pass} onChange={(event) => setPass(event.target.value)} /></label>
+        <button className="btn" type="submit" disabled={!allowed}>加入</button>
+      </form>
+      {db.accounts.map((item) => <p key={item.id}>{item.name} · {ROLE_LABEL[item.role]}</p>)}
+      <h3>操作紀錄</h3>
+      {db.log.length === 0 ? <p className="muted">未有紀錄。</p> : db.log.slice(0, 30).map((item) => (
+        <p key={item.id} className="muted">{new Date(item.at).toLocaleString('zh-HK')} · {item.actor}（{ROLE_LABEL[item.role]}）· {item.action}</p>
+      ))}
+    </section>
+  )
+}
+
+export function submitFeedback(text: string) {
+  appendInbox(localStorage, text)
+}

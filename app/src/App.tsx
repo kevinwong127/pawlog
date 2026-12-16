@@ -5,6 +5,8 @@ import { readNotifyLog, registerWorker, scheduleUpcoming, setDueBadge, showMedNo
 import { decodeShare, type Snapshot } from './lib/share'
 import { saveAi } from './lib/storage'
 import { useStore } from './store'
+import { AdminApp, isAdminHash } from './admin/AdminApp'
+import { loadPublic, visibleAnnouncements } from './admin/store'
 import { Assistant } from './ui/Assistant'
 import { Health } from './ui/Health'
 import { Home } from './ui/Home'
@@ -53,6 +55,7 @@ export function App() {
   const [search, setSearch] = useState(false)
   const [share, setShare] = useState<Snapshot | null>(null)
   const [draft, setDraft] = useState('')
+  const [admin, setAdmin] = useState(() => isAdminHash())
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -64,7 +67,10 @@ export function App() {
       window.history.replaceState(null, '', window.location.pathname + (query ? `?${query}` : '') + window.location.hash)
     }
     registerWorker()
-    decodeShare(window.location.hash).then((found) => { if (found) setShare(found) })
+    if (!isAdminHash()) decodeShare(window.location.hash).then((found) => { if (found) setShare(found) })
+    const onHash = () => setAdmin(isAdminHash())
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
   }, [])
 
   const scan = useCallback(async () => {
@@ -114,6 +120,23 @@ export function App() {
     }
   }, [scan])
 
+  if (admin) {
+    return <AdminApp onExit={() => { window.location.hash = ''; setAdmin(false) }} />
+  }
+  const notice = loadPublic(localStorage)
+  if (notice.maintenance) {
+    return (
+      <main className="app">
+        <section className="card stack">
+          <p className="mast-kicker">智絆</p>
+          <h1>暫停一陣</h1>
+          <p>{notice.maintenanceMessage || '而家維護緊。紀錄同藥物仍然留喺呢部機。'}</p>
+        </section>
+      </main>
+    )
+  }
+  const notices = visibleAnnouncements(localStorage)
+
   if (!ok) {
     return <main className="app"><section className="banner alert">舊資料讀唔到。為免洗走你嘅寵物，我未有寫入任何嘢。請備份呢個瀏覽器嘅資料之後再試。</section></main>
   }
@@ -132,6 +155,7 @@ export function App() {
         </div>
         <button className="btn secondary" type="button" data-testid="open-search" onClick={() => setSearch(true)}>搜功能</button>
       </header>
+      {notices.map((item) => <section className="banner" key={item.id}><strong>{item.title}</strong><p>{item.body}</p></section>)}
       {search ? <SearchSheet onClose={() => setSearch(false)} onOpen={(next) => { setTab(next); setSearch(false) }} /> : null}
       {tab === 'home' ? <Home notifyReady={notifyReady} onOpenMeds={() => setTab('profile')} /> : null}
       {tab === 'health' ? <Health /> : null}

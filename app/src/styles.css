@@ -393,6 +393,31 @@ th { color: var(--muted); font-weight: 650; font-size: 13px; }
 .report { white-space: pre-wrap; font-family: inherit; font-size: 15px; line-height: 1.6; }
 .subsection { margin-top: 16px; padding-top: 8px; border-top: 1px solid var(--line); }
 
+.admin-app {
+  min-height: 100dvh;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 20px 16px 48px;
+  background: var(--bg);
+}
+.admin-mast { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+.admin-mast h1 { font-size: 28px; font-weight: 650; }
+.admin-nav { display: flex; gap: 8px; overflow-x: auto; padding: 12px 0 4px; }
+.admin-nav button {
+  min-height: 48px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  white-space: nowrap;
+}
+.admin-nav button.on { background: var(--header); border-color: var(--header); color: #1c1915; font-weight: 650; }
+.admin-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 12px 0; }
+.metric { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px; min-height: 88px; }
+.metric span { display: block; color: var(--muted); font-size: 13px; }
+.metric strong { display: block; margin-top: 6px; font-size: 22px; font-weight: 650; }
+
 @media print {
   .nav, .no-print, .mast { display: none !important; }
   .monitor-scroll { overflow: visible; }
