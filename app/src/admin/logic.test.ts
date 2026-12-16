@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { can, capReached, demoOverview, hashPassphrase, idleExpired, summarizeUsage, activeAnnouncements, feedbackRows, openFeedbackCount, usageByPerson, mergeTrialRoster, personExperience } from './logic'
+import { can, capReached, demoOverview, hashPassphrase, idleExpired, summarizeUsage, activeAnnouncements, feedbackRows, openFeedbackCount, usageByPerson, mergeTrialRoster, personExperience, verifyPassphrase } from './logic'
 import type { Kv } from '../lib/storage'
 import { emptyAdmin, loadAdmin, loadPublic, projectPublic, saveAdmin } from './store'
 
@@ -105,5 +105,10 @@ describe('admin access and notices', () => {
     const loaded = loadAdmin(kv)
     expect(loaded.accounts[0].role).toBe('owner')
     expect(loaded.accounts[0].passHash).not.toBe('secret-pass')
+    const checked = await verifyPassphrase('secret-pass', 's', loaded.accounts[0].passHash)
+    expect(checked.ok).toBe(true)
+    expect(checked.upgraded?.startsWith('pbkdf2$')).toBe(true)
+    expect((await verifyPassphrase('secret-pass', 's', checked.upgraded ?? '')).ok).toBe(true)
+    expect((await verifyPassphrase('wrong-pass', 's', loaded.accounts[0].passHash)).ok).toBe(false)
   })
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { judgeSeat, markDevice, overCap, usageBody, usageBodyKeys, feedbackBody, distinctSeatIds, type SeatRecord } from './trial'
+import { judgeSeat, markDevice, overCap, usageBody, usageBodyKeys, feedbackBody, distinctSeatIds, plainText, type SeatRecord } from './trial'
 
 const now = new Date(2026, 11, 16, 10, 0, 0)
 
@@ -37,6 +37,8 @@ describe('trial seats', () => {
     expect(Object.keys(body).sort()).toEqual([...usageBodyKeys()].sort())
     expect(JSON.stringify(body)).not.toMatch(/便便|病歷|photo|question/)
     expect(feedbackBody('PL-ABC123', '同事 A', '按鈕太細', now).note).toBe('')
+    expect(plainText('<script>alert(1)</script>按鈕太細')).toBe('alert(1)按鈕太細')
+    expect(feedbackBody('PL-ABC123', '同事 A', '<img src=x onerror=alert(1)>', now).text).not.toContain('<')
     expect(distinctSeatIds([
       { at: now.toISOString(), seatId: 'PL-ABC123' },
       { at: now.toISOString(), seatId: 'PL-ABC123' },
