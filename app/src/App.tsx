@@ -6,6 +6,9 @@ import { decodeShare, type Snapshot } from './lib/share'
 import { saveAi } from './lib/storage'
 import { useStore } from './store'
 import { AdminApp, isAdminHash } from './admin/AdminApp'
+import { listAnnouncements, loadRuntime } from './admin/cloud'
+import { sharedConfigured } from './admin/firebaseConfig'
+import { activeAnnouncements, type Announcement } from './admin/logic'
 import { loadPublic, visibleAnnouncements } from './admin/store'
 import { Assistant } from './ui/Assistant'
 import { Health } from './ui/Health'
@@ -15,6 +18,7 @@ import { Money } from './ui/Money'
 import { Profile } from './ui/Profile'
 import { SearchSheet } from './ui/SearchSheet'
 import { ShareView } from './ui/ShareView'
+import { TrialGate } from './ui/TrialGate'
 import { Welcome } from './ui/Welcome'
 
 type Tab = AppTab
@@ -56,6 +60,8 @@ export function App() {
   const [share, setShare] = useState<Snapshot | null>(null)
   const [draft, setDraft] = useState('')
   const [admin, setAdmin] = useState(() => isAdminHash())
+  const [notice, setNotice] = useState(() => loadPublic(localStorage))
+  const [remoteNotes, setRemoteNotes] = useState<Announcement[] | null>(null)
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -70,6 +76,10 @@ export function App() {
     if (!isAdminHash()) decodeShare(window.location.hash).then((found) => { if (found) setShare(found) })
     const onHash = () => setAdmin(isAdminHash())
     window.addEventListener('hashchange', onHash)
+    if (sharedConfigured()) {
+      void loadRuntime().then((remote) => { if (remote) setNotice(remote) })
+      void listAnnouncements().then((items) => { if (items) setRemoteNotes(items) })
+    }
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
 
@@ -123,7 +133,6 @@ export function App() {
   if (admin) {
     return <AdminApp onExit={() => { window.location.hash = ''; setAdmin(false) }} />
   }
-  const notice = loadPublic(localStorage)
   if (notice.maintenance) {
     return (
       <main className="app">
@@ -135,7 +144,7 @@ export function App() {
       </main>
     )
   }
-  const notices = visibleAnnouncements(localStorage)
+  const notices = remoteNotes ? activeAnnouncements(remoteNotes) : visibleAnnouncements(localStorage)
 
   if (!ok) {
     return <main className="app"><section className="banner alert">舊資料讀唔到。為免洗走你嘅寵物，我未有寫入任何嘢。請備份呢個瀏覽器嘅資料之後再試。</section></main>
@@ -143,9 +152,7 @@ export function App() {
   if (share) {
     return <ShareView snapshot={share} onClose={() => { window.history.replaceState(null, '', window.location.pathname + window.location.search); setShare(null) }} />
   }
-  if (db.pets.length === 0) return <Welcome />
-
-  return (
+  const app = db.pets.length === 0 ? <Welcome /> : (
     <main className="app">
       <span style={{ display: 'none' }}>{tick}</span>
       <header className="mast no-print">
@@ -173,4 +180,5 @@ export function App() {
       </nav>
     </main>
   )
+  return <TrialGate>{app}</TrialGate>
 }

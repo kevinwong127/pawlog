@@ -1,0 +1,111 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+    function isOwner() {
+      return signedIn() && exists(/databases/$(database)/documents/owners/$(request.auth.uid));
+    }
+    function passwordUser() {
+      return signedIn() && request.auth.token.firebase.sign_in_provider == 'password';
+    }
+
+    match /owners/{uid} {
+      allow read: if isOwner() || (signedIn() && request.auth.uid == uid);
+      allow create: if passwordUser()
+        && request.auth.uid == uid
+        && request.resource.data.role == 'owner'
+        && request.resource.data.keys().hasOnly(['name', 'role', 'createdAt'])
+        && exists(/databases/$(database)/documents/meta/ownerBoot)
+        && get(/databases/$(database)/documents/meta/ownerBoot).data.uid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    match /meta/ownerBoot {
+      allow read: if signedIn();
+      allow create: if passwordUser()
+        && !exists(/databases/$(database)/documents/meta/ownerBoot)
+        && request.resource.data.keys().hasOnly(['uid'])
+        && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    match /runtime/public {
+      allow read: if true;
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasOnly(['assistantPaused', 'maintenance', 'maintenanceMessage', 'dailyCap']);
+      allow delete: if false;
+    }
+
+    match /announcements/{id} {
+      allow read: if true;
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasOnly(['title', 'body', 'startsAt', 'endsAt']);
+      allow delete: if isOwner();
+    }
+
+    match /trialCodes/{code} {
+      allow get: if true;
+      allow list: if isOwner();
+      allow create: if isOwner()
+        && request.resource.data.keys().hasOnly(['label', 'status', 'expiresOn', 'deviceLimit', 'devices', 'lastUsedAt', 'today', 'todayCount'])
+        && request.resource.data.status in ['enabled', 'paused'];
+      allow update: if isOwner()
+        || (signedIn() && trialTouch());
+      allow delete: if isOwner();
+    }
+
+    function trialTouch() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['devices', 'lastUsedAt', 'today', 'todayCount'])
+        && request.resource.data.status == resource.data.status
+        && request.resource.data.expiresOn == resource.data.expiresOn
+        && request.resource.data.deviceLimit == resource.data.deviceLimit
+        && request.resource.data.label == resource.data.label
+        && request.resource.data.devices.size() <= resource.data.deviceLimit
+        && request.resource.data.devices.size() >= resource.data.devices.size()
+        && request.resource.data.todayCount is int
+        && request.resource.data.todayCount >= 0;
+    }
+
+    match /usage/{id} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['at', 'day', 'month', 'kind', 'seatId', 'label'])
+        && request.resource.data.kind in ['answered', 'failed', 'blocked']
+        && request.resource.data.seatId is string
+        && request.resource.data.seatId.size() > 0
+        && request.resource.data.seatId.size() < 40
+        && request.resource.data.label.size() < 40
+        && exists(/databases/$(database)/documents/trialCodes/$(request.resource.data.seatId));
+      allow read: if isOwner();
+      allow update, delete: if false;
+    }
+
+    match /feedback/{id} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['at', 'text', 'status', 'note', 'seatId', 'label'])
+        && request.resource.data.status == 'open'
+        && request.resource.data.note == ''
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() < 1000;
+      allow read, update: if isOwner();
+      allow delete: if false;
+    }
+
+    match /privacyRequests/{id} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['at', 'kind', 'status', 'outcome', 'seatId'])
+        && request.resource.data.kind in ['export', 'delete']
+        && request.resource.data.status == 'queued'
+        && request.resource.data.outcome == '';
+      allow read, update: if isOwner();
+      allow delete: if false;
+    }
+
+    match /audit/{id} {
+      allow create, read: if isOwner();
+      allow update, delete: if false;
+    }
+  }
+}

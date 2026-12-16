@@ -9,6 +9,8 @@ export interface UsageEvent {
   id: string
   at: string
   kind: UsageKind
+  seatId?: string
+  label?: string
 }
 
 export interface Announcement {
@@ -68,8 +70,10 @@ export function summarizeUsage(events: UsageEvent[], now = new Date()) {
   const monthEvents = events.filter((event) => localDay(new Date(event.at)).startsWith(month))
   const failures = todays.filter((event) => event.kind === 'failed').length
   const yesterdayFailures = yesterdays.filter((event) => event.kind === 'failed').length
+  const todayUsers = new Set(todays.map((event) => event.seatId).filter((id): id is string => Boolean(id))).size
   return {
-    shared: false as const,
+    shared: todayUsers > 0,
+    todayUsers,
     todayCalls: todays.length,
     todayFailures: failures,
     todayBlocked: todays.filter((event) => event.kind === 'blocked').length,
@@ -107,6 +111,27 @@ export function activeAnnouncements(items: Announcement[], now = new Date()) {
 export function idleExpired(lastActive: number, idleMinutes: number, now = Date.now()) {
   const minutes = Number.isFinite(idleMinutes) && idleMinutes > 0 ? idleMinutes : 15
   return now - lastActive > minutes * 60 * 1000
+}
+
+export function usageByPerson(events: UsageEvent[], now = new Date()) {
+  const today = localDay(now)
+  const month = today.slice(0, 7)
+  const rows = new Map<string, { seatId: string; label: string; today: number; month: number; failed: number; blocked: number }>()
+  for (const event of events) {
+    const seatId = event.seatId || ''
+    if (!seatId) continue
+    const row = rows.get(seatId) ?? { seatId, label: event.label || seatId, today: 0, month: 0, failed: 0, blocked: 0 }
+    if (event.label) row.label = event.label
+    const day = localDay(new Date(event.at))
+    if (day.startsWith(month)) row.month += 1
+    if (day === today) {
+      row.today += 1
+      if (event.kind === 'failed') row.failed += 1
+      if (event.kind === 'blocked') row.blocked += 1
+    }
+    rows.set(seatId, row)
+  }
+  return [...rows.values()]
 }
 
 export function capReached(events: UsageEvent[], cap: number, now = new Date()) {
