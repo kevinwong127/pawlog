@@ -1,5 +1,9 @@
 import { localDay, type UsageKind } from './logic'
 
+export function plainText(value: string, max = 500) {
+  return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/<[^>]*>/g, '').trim().slice(0, max)
+}
+
 export interface SeatRecord {
   code: string
   label: string
@@ -63,11 +67,11 @@ export function usageBodyKeys() {
 export function feedbackBody(seatId: string, label: string, text: string, now = new Date()) {
   return {
     at: now.toISOString(),
-    text: text.trim().slice(0, 999),
+    text: plainText(text, 999),
     status: 'open' as const,
     note: '',
     seatId,
-    label: label.slice(0, 40),
+    label: plainText(label, 40),
   }
 }
 

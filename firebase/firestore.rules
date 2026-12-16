@@ -62,10 +62,15 @@ service cloud.firestore {
         && request.resource.data.expiresOn == resource.data.expiresOn
         && request.resource.data.deviceLimit == resource.data.deviceLimit
         && request.resource.data.label == resource.data.label
+        && request.resource.data.devices.diff(resource.data.devices).removedKeys().size() == 0
         && request.resource.data.devices.size() <= resource.data.deviceLimit
-        && request.resource.data.devices.size() >= resource.data.devices.size()
+        && request.resource.data.devices.size() <= resource.data.devices.size() + 1
         && request.resource.data.todayCount is int
-        && request.resource.data.todayCount >= 0;
+        && (
+          (request.resource.data.today == resource.data.today && request.resource.data.todayCount == resource.data.todayCount)
+          || (request.resource.data.today == resource.data.today && request.resource.data.todayCount == resource.data.todayCount + 1)
+          || (request.resource.data.today != resource.data.today && request.resource.data.todayCount == 1)
+        );
     }
 
     match /usage/{id} {
@@ -74,7 +79,7 @@ service cloud.firestore {
         && request.resource.data.kind in ['answered', 'failed', 'blocked']
         && request.resource.data.seatId is string
         && request.resource.data.seatId.size() > 0
-        && request.resource.data.seatId.size() < 40
+        && request.resource.data.seatId.matches('^PL-[A-Z0-9]{4,12}$')
         && request.resource.data.label.size() < 40
         && exists(/databases/$(database)/documents/trialCodes/$(request.resource.data.seatId));
       allow read: if isOwner();
@@ -88,7 +93,9 @@ service cloud.firestore {
         && request.resource.data.note == ''
         && request.resource.data.text is string
         && request.resource.data.text.size() > 0
-        && request.resource.data.text.size() < 1000;
+        && request.resource.data.text.size() < 1000
+        && request.resource.data.seatId.matches('^PL-[A-Z0-9]{4,12}$')
+        && exists(/databases/$(database)/documents/trialCodes/$(request.resource.data.seatId));
       allow read, update: if isOwner();
       allow delete: if false;
     }

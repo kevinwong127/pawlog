@@ -4,7 +4,7 @@ import {
   demoOverview,
   FEEDBACK_LABEL,
   feedbackRows,
-  hashPassphrase,
+  derivePassphrase,
   idleExpired,
   newSalt,
   openFeedbackCount,
@@ -12,6 +12,7 @@ import {
   mergeTrialRoster,
   personExperience,
   summarizeUsage,
+  verifyPassphrase,
   usageByPerson,
   type AdminRole,
   type FeedbackStatus,
@@ -19,7 +20,7 @@ import {
 } from './logic'
 import { sharedConfigured } from './firebaseConfig'
 import { connectOwner, loadOwnerSnapshot, ownerReady, saveAnnouncement, saveRuntime, saveSeat, updateFeedback, updatePrivacy, updateSeat, type SharedFeedback, type SharedPrivacy } from './cloud'
-import type { SeatRecord } from './trial'
+import { plainText, type SeatRecord } from './trial'
 import {
   APP_UPDATED,
   APP_VERSION,
@@ -197,7 +198,7 @@ function Setup({ onReady }: { onReady: (db: AdminDb) => void }) {
           }
           const salt = newSalt()
           const db = emptyAdmin()
-          const account = { id: `adm-${Date.now()}`, name: name.trim(), role: 'owner' as const, salt, passHash: await hashPassphrase(pass.trim(), salt) }
+          const account = { id: `adm-${Date.now()}`, name: name.trim(), role: 'owner' as const, salt, passHash: await derivePassphrase(pass.trim(), salt) }
           db.accounts = [account]
           db.log = [{ id: `log-${Date.now()}`, at: new Date().toISOString(), actor: account.name, role: 'owner', action: '建立管理入口' }]
           saveAdmin(localStorage, db)
@@ -227,9 +228,13 @@ function Gate({ db, onEnter }: { db: AdminDb; onEnter: (session: AdminSession) =
         <form className="stack" onSubmit={async (event) => {
           event.preventDefault()
           const account = db.accounts.find((item) => item.name === name.trim())
-          if (!account || await hashPassphrase(pass, account.salt) !== account.passHash) {
+          const checked = account ? await verifyPassphrase(pass, account.salt, account.passHash) : { ok: false, upgraded: null }
+          if (!account || !checked.ok) {
             setError('名稱或密碼唔啱。')
             return
+          }
+          if (checked.upgraded) {
+            saveAdmin(localStorage, { ...db, accounts: db.accounts.map((item) => item.id === account.id ? { ...item, passHash: checked.upgraded! } : item) })
           }
           const session = { accountId: account.id, name: account.name, role: account.role, lastActive: Date.now() }
           saveSession(sessionStorage, session)
@@ -413,7 +418,7 @@ function Announcements({ db, role, onSave, linked }: { db: AdminDb; role: AdminR
         if (!allowed || !title.trim() || !body.trim()) return
         onSave({
           ...db,
-          announcements: [{ id: `an-${Date.now()}`, title: title.trim(), body: body.trim(), startsAt, endsAt }, ...db.announcements],
+          announcements: [{ id: `an-${Date.now()}`, title: plainText(title, 80), body: plainText(body, 500), startsAt, endsAt }, ...db.announcements],
         }, `發布公告 ${title.trim()}`)
         setTitle('')
         setBody('')
@@ -579,5 +584,5 @@ function asRecord(seat: TrialSeat): SeatRecord {
 }
 
 export function submitFeedback(text: string) {
-  appendInbox(localStorage, text)
+  appendInbox(localStorage, plainText(text, 999))
 }

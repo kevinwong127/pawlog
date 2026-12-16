@@ -163,10 +163,40 @@ export function openFeedbackCount(rows: { status: FeedbackStatus }[]) {
   return rows.filter((row) => row.status !== 'done').length
 }
 
+const PASSPHRASE_ITERATIONS = 120_000
+
+function hex(bytes: Uint8Array) {
+  return [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+function sameText(left: string, right: string) {
+  if (left.length !== right.length) return false
+  let diff = 0
+  for (let index = 0; index < left.length; index += 1) diff |= left.charCodeAt(index) ^ right.charCodeAt(index)
+  return diff === 0
+}
+
 export async function hashPassphrase(passphrase: string, salt: string) {
   const data = new TextEncoder().encode(`${salt}:${passphrase}`)
   const digest = await crypto.subtle.digest('SHA-256', data)
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+  return hex(new Uint8Array(digest))
+}
+
+export async function derivePassphrase(passphrase: string, salt: string, iterations = PASSPHRASE_ITERATIONS) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(passphrase), 'PBKDF2', false, ['deriveBits'])
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(salt), iterations }, key, 256)
+  return `pbkdf2$${iterations}$${hex(new Uint8Array(bits))}`
+}
+
+export async function verifyPassphrase(passphrase: string, salt: string, stored: string) {
+  if (stored.startsWith('pbkdf2$')) {
+    const iterations = Number(stored.split('$')[1])
+    const next = await derivePassphrase(passphrase, salt, iterations)
+    return { ok: sameText(next, stored), upgraded: null as string | null }
+  }
+  const legacy = await hashPassphrase(passphrase, salt)
+  if (!sameText(legacy, stored)) return { ok: false, upgraded: null as string | null }
+  return { ok: true, upgraded: await derivePassphrase(passphrase, salt) }
 }
 
 export function newSalt() {
