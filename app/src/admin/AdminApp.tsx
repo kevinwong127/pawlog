@@ -163,7 +163,7 @@ export function AdminApp({ onExit }: { onExit: () => void }) {
           <button key={item.id} type="button" className={section === item.id ? 'on' : ''} data-testid={`admin-${item.id}`} onClick={() => { setSection(item.id); touch() }}>{item.label}</button>
         ))}
       </nav>
-      {section === 'overview' ? <Overview db={db} preview={preview} onPreview={setPreview} events={sharedEvents} linked={linked} /> : null}
+      {section === 'overview' ? <Overview db={db} preview={preview} onPreview={setPreview} events={sharedEvents} notes={sharedNotes} linked={linked} /> : null}
       {section === 'seats' ? <Seats db={db} role={role} onSave={commit} linked={linked} /> : null}
       {section === 'usage' ? <Usage db={db} role={role} onSave={commit} events={sharedEvents} linked={linked} /> : null}
       {section === 'safety' ? <Safety events={sharedEvents} /> : null}
@@ -246,9 +246,9 @@ function Gate({ db, onEnter }: { db: AdminDb; onEnter: (session: AdminSession) =
   )
 }
 
-function Overview({ db, preview, onPreview, events, linked }: { db: AdminDb; preview: boolean; onPreview: (value: boolean) => void; events: UsageEvent[] | null; linked: boolean }) {
+function Overview({ db, preview, onPreview, events, notes, linked }: { db: AdminDb; preview: boolean; onPreview: (value: boolean) => void; events: UsageEvent[] | null; notes: SharedFeedback[] | null; linked: boolean }) {
   const usage = summarizeUsage(events ?? loadUsage(localStorage))
-  const open = openFeedbackCount(feedbackRows(loadInbox(localStorage), db.feedback))
+  const open = linked ? openFeedbackCount(notes ?? []) : openFeedbackCount(feedbackRows(loadInbox(localStorage), db.feedback))
   const demo = demoOverview()
   return (
     <section>
@@ -513,38 +513,14 @@ function Privacy({ db, role, onSave, requests, onRequests }: { db: AdminDb; role
 }
 
 function Access({ db, role, onSave }: { db: AdminDb; role: AdminRole; onSave: (db: AdminDb, action: string) => void }) {
-  const [name, setName] = useState('')
-  const [pass, setPass] = useState('')
-  const [nextRole, setNextRole] = useState<AdminRole>('support')
-  const allowed = can(role, 'accounts')
   const policy = can(role, 'policy')
   return (
     <section className="stack">
       <h2>權限與操作紀錄</h2>
-      <p className="muted">角色只係呢部機，唔會變成其他管理員。閒置 {db.idleMinutes} 分鐘會鎖上。</p>
+      <p className="muted">管理只係負責人自己用。閒置 {db.idleMinutes} 分鐘會鎖上。已有嘅本地帳戶會留低，唔會喺度新增同事。</p>
       <label>閒置分鐘
         <input type="number" min={5} max={120} value={db.idleMinutes} disabled={!policy} onChange={(event) => onSave({ ...db, idleMinutes: Math.min(120, Math.max(5, Number(event.target.value) || 15)) }, '更新閒置時間')} />
       </label>
-      <form className="card stack" onSubmit={async (event) => {
-        event.preventDefault()
-        if (!allowed || name.trim().length < 1 || pass.trim().length < 8) return
-        if (db.accounts.some((item) => item.name === name.trim())) return
-        const salt = newSalt()
-        const account = { id: `adm-${Date.now()}`, name: name.trim(), role: nextRole, salt, passHash: await hashPassphrase(pass.trim(), salt) }
-        onSave({ ...db, accounts: [...db.accounts, account] }, `新增${ROLE_LABEL[nextRole]} ${account.name}`)
-        setName('')
-        setPass('')
-      }}>
-        <h3>加同事</h3>
-        <label>名稱<input value={name} onChange={(event) => setName(event.target.value)} /></label>
-        <label>角色
-          <select value={nextRole} onChange={(event) => setNextRole(event.target.value as AdminRole)}>
-            {(Object.keys(ROLE_LABEL) as AdminRole[]).map((item) => <option key={item} value={item}>{ROLE_LABEL[item]}</option>)}
-          </select>
-        </label>
-        <label>密碼<input type="password" value={pass} onChange={(event) => setPass(event.target.value)} /></label>
-        <button className="btn" type="submit" disabled={!allowed}>加入</button>
-      </form>
       {db.accounts.map((item) => <p key={item.id}>{item.name} · {ROLE_LABEL[item.role]}</p>)}
       <h3>操作紀錄</h3>
       {db.log.length === 0 ? <p className="muted">未有紀錄。</p> : db.log.slice(0, 30).map((item) => (
