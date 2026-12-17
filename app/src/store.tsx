@@ -86,7 +86,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       commit({ ...base, pets: [...base.pets, pet] }, pet.id)
     },
     updatePet: (petId, patch) => {
-      commit({ ...db, pets: db.pets.map((pet) => (pet.id === petId ? { ...pet, ...patch } : pet)) }, petId)
+      setDb((current) => {
+        const next = { ...current, pets: current.pets.map((pet) => (pet.id === petId ? { ...pet, ...patch } : pet)) }
+        saveDb(localStorage, next)
+        return next
+      })
     },
     saveMeds: (petId, meds) => {
       commit({
