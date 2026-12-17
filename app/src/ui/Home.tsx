@@ -4,10 +4,21 @@ import { MIMMY_TIPS } from '../lib/demo'
 import { punctuality, recentSlots, slotStateLabel, todaySlots, type SlotView } from '../lib/meds'
 import { smartReminders } from '../lib/reminders'
 import { recentValues } from '../lib/stats'
-import { isDemoPet, speciesMeta } from '../lib/types'
+import { homeTheme, petPhoto } from '../lib/theme'
+import { isDemoPet, speciesMeta, type Pet } from '../lib/types'
 import { useStore } from '../store'
+import dogPeek from '../assets/dog-peek.png'
+import dogPortrait from '../assets/dog-portrait.png'
+import catPeek from '../assets/cat-peek.png'
+import catPortrait from '../assets/cat-portrait.png'
+import pawMark from '../assets/paw.png'
 import { Trend } from './Chart'
 import { PetWall } from './PetWall'
+
+const THEME_ART = {
+  dog: { face: dogPortrait, hero: dogPeek },
+  cat: { face: catPortrait, hero: catPeek },
+} as const
 
 export function Home({ notifyReady, onOpenMeds }: { notifyReady: boolean; onOpenMeds: () => void }) {
   const { db, active, setActiveId, checkIn, dismissDemo, addRecord } = useStore()
@@ -29,13 +40,15 @@ export function Home({ notifyReady, onOpenMeds }: { notifyReady: boolean; onOpen
 
   const latestWeight = weights.at(-1)?.value
   const latestBreath = breaths.at(-1)?.value
+  const theme = homeTheme(active)
+  const photo = petPhoto(active)
 
   return (
     <div>
       <div className="switcher">
         {db.pets.map((pet) => (
           <button key={pet.id} type="button" className={pet.id === active.id ? 'avatar on' : 'avatar'} onClick={() => setActiveId(pet.id)}>
-            <span className="avatar-face">{pet.photo ? <img src={String(pet.photo)} alt="" /> : (pet.emoji ?? speciesMeta(String(pet.species)).emoji)}</span>
+            <span className="avatar-face"><PetFace pet={pet} /></span>
             <span className="avatar-name">{pet.name}</span>
           </button>
         ))}
@@ -44,7 +57,11 @@ export function Home({ notifyReady, onOpenMeds }: { notifyReady: boolean; onOpen
           <span className="avatar-name">全部</span>
         </button>
       </div>
-      <section className="card" data-testid="punctuality">
+      <div className="pet-stage">
+        {theme === 'photo' ? <img className="pet-hero photo" data-testid="pet-hero" data-art="photo" src={photo} alt="" /> : null}
+        {theme === 'dog' || theme === 'cat' ? <img className="pet-hero peek" data-testid="pet-hero" data-art={theme} src={THEME_ART[theme].hero} alt="" /> : null}
+        {theme === 'paw' ? <img className="pet-hero paw" data-testid="pet-hero" data-art="paw" src={pawMark} alt="" /> : null}
+        <section className="card" data-testid="punctuality">
         <p className="muted">{meta.label}{active.breed ? ` · ${active.breed}` : ''}{active.birthday ? ` · ${ageLabel(active.birthday, now)}` : ''}</p>
         <div className="pet-head">
           <h2>{active.name}</h2>
@@ -55,7 +72,8 @@ export function Home({ notifyReady, onOpenMeds }: { notifyReady: boolean; onOpen
         {score.rate !== null ? <p>{score.punctual} 次準時 · {score.late} 次遲 · {score.missed} 次錯過（共 {score.decided} 次）</p> : <p>未有足夠打卡記錄，唔會估準時率。</p>}
         <p>{active.conditions.length ? `長期病：${active.conditions.join('、')}` : '未有長期病記錄'}</p>
         {active.allergies ? <p className="muted">過敏：{String(active.allergies)}</p> : null}
-      </section>
+        </section>
+      </div>
       <div className="tiles">
         <article className="tile sand"><span>體重</span><strong>{latestWeight ?? '—'}</strong><small>{latestWeight ? 'kg' : '未有記錄'}</small></article>
         <article className="tile mist"><span>呼吸</span><strong>{latestBreath ?? '—'}</strong><small>{latestBreath ? '下/分鐘' : '未有記錄'}</small></article>
@@ -135,6 +153,14 @@ export function Home({ notifyReady, onOpenMeds }: { notifyReady: boolean; onOpen
       <Trend title="呼吸率" unit="下/分鐘" points={breaths} testId="breath-chart" />
     </div>
   )
+}
+
+function PetFace({ pet }: { pet: Pet }) {
+  const photo = petPhoto(pet)
+  if (photo) return <img src={photo} alt="" />
+  const theme = homeTheme(pet)
+  if (theme === 'dog' || theme === 'cat') return <img src={THEME_ART[theme].face} alt="" />
+  return pet.emoji ?? speciesMeta(String(pet.species)).emoji
 }
 
 function SlotRow({ slot, onCheckIn }: { slot: SlotView; onCheckIn: () => void }) {

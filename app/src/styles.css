@@ -222,6 +222,29 @@ textarea { min-height: 96px; resize: vertical; }
   margin-right: 6px;
 }
 
+.pet-stage { position: relative; margin-top: 58px; }
+.pet-stage > .card { margin-top: 0; }
+.pet-hero {
+  position: absolute;
+  z-index: 2;
+  right: 6px;
+  bottom: calc(100% - 26px);
+  width: 146px;
+  height: auto;
+  pointer-events: none;
+  user-select: none;
+}
+.pet-hero.photo {
+  width: 104px;
+  height: 104px;
+  object-fit: cover;
+  border-radius: 28px;
+  border: 3px solid #fff;
+  box-shadow: 0 8px 18px rgba(28, 25, 21, 0.12);
+  right: 12px;
+  bottom: calc(100% - 34px);
+}
+.pet-hero.paw { width: 64px; right: 14px; bottom: calc(100% - 16px); }
 .pet-head { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
 .pet-head h2 { font-size: 20px; }
 .muted { color: var(--muted); font-size: 14px; }
