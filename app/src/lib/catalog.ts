@@ -85,7 +85,7 @@ export const CATALOG: CatalogSection[] = [
       item('快照連結', '醫院 link 同保姆 link。資料喺條 link 入面，唔經伺服器。', 'profile'),
       item('走失協尋卡', '相、晶片、特徵、你嘅電話，可以列印同分享。', 'profile'),
       item('CSV 匯出', '健康記錄同開支可以匯出。', 'profile'),
-      item('示範資料', '可以載入 Mimmy 或豆豆。有自己嘅毛孩就唔會混入；清除只會刪示範。', 'profile'),
+      item('清除示範', '已經標明示範嘅寵物可以一次過清除。你自己嘅毛孩唔會刪。', 'profile'),
     ],
   },
 ]

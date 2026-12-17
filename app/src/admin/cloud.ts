@@ -385,11 +385,11 @@ export async function submitFeedback(text: string, fetcher: FetchLike = fetch) {
 }
 
 export async function submitPrivacy(kind: 'export' | 'delete', fetcher: FetchLike = fetch) {
+  if (!await ensureDeviceAuth(fetcher)) return false
   const seat = storedTrial()
-  if (!seat || !await ensureDeviceAuth(fetcher)) return false
   const created = await authed(fetcher, 'device', `${base()}/privacyRequests`, {
     method: 'POST',
-    body: JSON.stringify({ fields: fieldsOf({ at: new Date().toISOString(), kind, status: 'queued', outcome: '', seatId: seat.code }) }),
+    body: JSON.stringify({ fields: fieldsOf({ at: new Date().toISOString(), kind, status: 'queued', outcome: '', seatId: seat?.code ?? '' }) }),
   })
   return created?.status === 200
 }

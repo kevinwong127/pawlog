@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { connectOwner, loadOwnerSnapshot } from './cloud'
+import { connectOwner, loadOwnerSnapshot, submitFeedback, submitPrivacy } from './cloud'
 
 function json(status: number, body: unknown) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -112,5 +112,29 @@ describe('connectOwner', () => {
     })
     const result = await connectOwner('owner@example.com', 'secret-pass', '輝', fetcher as unknown as typeof fetch)
     expect(result).toBe('created')
+  })
+})
+
+describe('visitors without a trial code', () => {
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  it('does not send shared feedback when nobody has entered a code', async () => {
+    installStorage()
+    const fetcher = vi.fn(async () => json(200, {}))
+    await expect(submitFeedback('某個掣難撳', fetcher as unknown as typeof fetch)).resolves.toBe(false)
+    expect(fetcher).not.toHaveBeenCalled()
+  })
+
+  it('still queues a privacy request without attaching it to a trial code', async () => {
+    installStorage()
+    const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).includes('accounts:signUp')) return json(200, { idToken: 'tok', refreshToken: 'ref', localId: 'device-1', expiresIn: '3600' })
+      if (String(url).includes('/privacyRequests')) return json(200, {})
+      return json(500, { url, init })
+    })
+    await expect(submitPrivacy('export', fetcher as unknown as typeof fetch)).resolves.toBe(true)
+    const privacy = fetcher.mock.calls.find(([url]) => String(url).includes('/privacyRequests'))
+    const body = JSON.parse(String((privacy?.[1] as RequestInit).body)) as { fields: { seatId: { stringValue: string } } }
+    expect(body.fields.seatId.stringValue).toBe('')
   })
 })
