@@ -4,21 +4,52 @@ import { MIMMY_TIPS } from '../lib/demo'
 import { punctuality, recentSlots, slotStateLabel, todaySlots, type SlotView } from '../lib/meds'
 import { smartReminders } from '../lib/reminders'
 import { recentValues } from '../lib/stats'
-import { homeTheme, petPhoto } from '../lib/theme'
+import { homeTheme, petPhoto, sceneLabels } from '../lib/theme'
 import { isDemoPet, speciesMeta, type Pet } from '../lib/types'
 import { useStore } from '../store'
-import dogPeek from '../assets/dog-peek.png'
 import dogPortrait from '../assets/dog-portrait.png'
+import dogScene from '../assets/dog-scene.png'
+import dogPeekRich from '../assets/dog-peek-rich.png'
+import dogTile0 from '../assets/dog-tile-0.png'
+import dogTile1 from '../assets/dog-tile-1.png'
+import dogTile2 from '../assets/dog-tile-2.png'
+import dogTile3 from '../assets/dog-tile-3.png'
 import catPeek from '../assets/cat-peek.png'
 import catPortrait from '../assets/cat-portrait.png'
+import catScene from '../assets/cat-scene.png'
+import catTile0 from '../assets/cat-tile-0.png'
+import catTile1 from '../assets/cat-tile-1.png'
+import catTile2 from '../assets/cat-tile-2.png'
+import catTile3 from '../assets/cat-tile-3.png'
 import pawMark from '../assets/paw.png'
+import bow from '../assets/deco-bow.png'
+import sun from '../assets/deco-sun.png'
+import hat from '../assets/deco-hat.png'
+import laurel from '../assets/deco-laurel.png'
+import propsStrip from '../assets/deco-props.png'
+import toys from '../assets/deco-toys.png'
+import leaf0 from '../assets/deco-leaf-0.png'
+import leaf1 from '../assets/deco-leaf-1.png'
+import leaf2 from '../assets/deco-leaf-2.png'
+import leaf3 from '../assets/deco-leaf-3.png'
+import leaf4 from '../assets/deco-leaf-4.png'
+import leaf5 from '../assets/deco-leaf-5.png'
 import { Trend } from './Chart'
 import { PetWall } from './PetWall'
 
-const THEME_ART = {
-  dog: { face: dogPortrait, hero: dogPeek },
-  cat: { face: catPortrait, hero: catPeek },
+const FACES = { dog: dogPortrait, cat: catPortrait } as const
+const SCENE_ART = {
+  dog: { banner: dogScene, tiles: [dogTile0, dogTile1, dogTile2, dogTile3] },
+  cat: { banner: catScene, tiles: [catTile0, catTile1, catTile2, catTile3] },
 } as const
+const LEAVES = [
+  { src: leaf0, className: 'a' },
+  { src: leaf1, className: 'b' },
+  { src: leaf2, className: 'c' },
+  { src: leaf3, className: 'd' },
+  { src: leaf4, className: 'e' },
+  { src: leaf5, className: 'f' },
+] as const
 
 export function Home({ notifyReady, onOpenMeds }: { notifyReady: boolean; onOpenMeds: () => void }) {
   const { db, active, setActiveId, checkIn, dismissDemo, addRecord } = useStore()
@@ -57,9 +88,9 @@ export function Home({ notifyReady, onOpenMeds }: { notifyReady: boolean; onOpen
           <span className="avatar-name">全部</span>
         </button>
       </div>
-      <div className="pet-stage">
-        {theme === 'photo' ? <img className="pet-hero photo" data-testid="pet-hero" data-art="photo" src={photo} alt="" /> : null}
-        {theme === 'dog' || theme === 'cat' ? <img className="pet-hero peek" data-testid="pet-hero" data-art={theme} src={THEME_ART[theme].hero} alt="" /> : null}
+      {theme === 'dog' || theme === 'cat' ? <SceneBanner theme={theme} /> : null}
+      {theme === 'photo' && photo ? <OwnPet pet={active} photo={photo} /> : null}
+      <div className={theme === 'paw' ? 'pet-stage paw' : undefined}>
         {theme === 'paw' ? <img className="pet-hero paw" data-testid="pet-hero" data-art="paw" src={pawMark} alt="" /> : null}
         <section className="card" data-testid="punctuality">
         <p className="muted">{meta.label}{active.breed ? ` · ${active.breed}` : ''}{active.birthday ? ` · ${ageLabel(active.birthday, now)}` : ''}</p>
@@ -74,6 +105,7 @@ export function Home({ notifyReady, onOpenMeds }: { notifyReady: boolean; onOpen
         {active.allergies ? <p className="muted">過敏：{String(active.allergies)}</p> : null}
         </section>
       </div>
+      {theme === 'dog' || theme === 'cat' ? <SceneTiles theme={theme} /> : null}
       <div className="tiles">
         <article className="tile sand"><span>體重</span><strong>{latestWeight ?? '—'}</strong><small>{latestWeight ? 'kg' : '未有記錄'}</small></article>
         <article className="tile mist"><span>呼吸</span><strong>{latestBreath ?? '—'}</strong><small>{latestBreath ? '下/分鐘' : '未有記錄'}</small></article>
@@ -155,11 +187,69 @@ export function Home({ notifyReady, onOpenMeds }: { notifyReady: boolean; onOpen
   )
 }
 
+function SceneBanner({ theme }: { theme: 'dog' | 'cat' }) {
+  return (
+    <div className="scene-banner" data-testid="scene-banner">
+      <img className="scene" data-testid="pet-hero" data-art={theme} src={SCENE_ART[theme].banner} alt="" />
+      {theme === 'dog' ? <img className="scene-peek" src={dogPeekRich} alt="" /> : null}
+    </div>
+  )
+}
+
+function SceneTiles({ theme }: { theme: 'dog' | 'cat' }) {
+  const labels = sceneLabels(theme)
+  return (
+    <div className="scene-tiles" data-testid="scene-tiles">
+      {labels.map((label, index) => (
+        <figure key={label}>
+          <img src={SCENE_ART[theme].tiles[index]} alt="" />
+          <figcaption>{label}</figcaption>
+        </figure>
+      ))}
+    </div>
+  )
+}
+
+function OwnPet({ pet, photo }: { pet: Pet; photo: string }) {
+  const species = pet.species === 'dog' || pet.species === 'cat' ? pet.species : null
+  return (
+    <section className="own-theme" data-testid="own-theme">
+      <div className="own-hero">
+        {LEAVES.map((leaf) => <img key={leaf.className} className={`own-leaf ${leaf.className}`} src={leaf.src} alt="" />)}
+        <img className="own-bow" src={bow} alt="" />
+        {species === 'dog' ? <img className="own-species" src={dogPeekRich} alt="" /> : null}
+        {species === 'cat' ? <img className="own-species" src={catPeek} alt="" /> : null}
+        <div className="own-frame">
+          <img data-testid="pet-hero" data-art="photo" src={photo} alt="" />
+        </div>
+      </div>
+      <p className="own-kicker">自己毛孩</p>
+      <h2 className="own-name">{pet.name}</h2>
+      <div className="polaroid-row">
+        <img className="polaroid-sun" src={sun} alt="" />
+        <div className="polaroid tilt-l"><img src={photo} alt="" /></div>
+        <div className="polaroid tilt-c"><img src={photo} alt="" /></div>
+        <div className="polaroid tilt-r"><img src={photo} alt="" /></div>
+        <img className="polaroid-hat" src={hat} alt="" />
+      </div>
+      <img className="own-props" src={propsStrip} alt="" />
+      <div className="memory-strip">
+        <img className="shot" src={photo} alt="" />
+        <img className="toys" src={toys} alt="" />
+      </div>
+      <div className="wreath">
+        <img className="laurel" src={laurel} alt="" />
+        <img className="wreath-photo" src={photo} alt="" />
+      </div>
+    </section>
+  )
+}
+
 function PetFace({ pet }: { pet: Pet }) {
   const photo = petPhoto(pet)
   if (photo) return <img src={photo} alt="" />
   const theme = homeTheme(pet)
-  if (theme === 'dog' || theme === 'cat') return <img src={THEME_ART[theme].face} alt="" />
+  if (theme === 'dog' || theme === 'cat') return <img src={FACES[theme]} alt="" />
   return pet.emoji ?? speciesMeta(String(pet.species)).emoji
 }
 
