@@ -43,7 +43,13 @@ export function TrialGate({ children }: { children: ReactNode }) {
         {reason ? <p className="banner alert">{reason}</p> : null}
         <form className="stack" onSubmit={async (event) => {
           event.preventDefault()
-          const result = await redeemCode(code)
+          let result
+          try {
+            result = await redeemCode(code)
+          } catch {
+            setPhase('local')
+            return
+          }
           if (result.ok) setPhase('open')
           else if (result.reason === 'offline') setPhase('local')
           else setReason(REASON[result.reason] ?? '試用碼未可用。')
