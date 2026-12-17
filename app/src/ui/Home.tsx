@@ -38,6 +38,7 @@ import leaf4 from '../assets/deco-leaf-4.png'
 import leaf5 from '../assets/deco-leaf-5.png'
 import { Trend } from './Chart'
 import { PetWall } from './PetWall'
+import { WeatherCard } from './WeatherCard'
 
 const FACES = { dog: dogPortrait, cat: catPortrait } as const
 const SCENE_ART = {
@@ -107,6 +108,7 @@ export function Home({ notifyReady, onOpenMeds }: { notifyReady: boolean; onOpen
         {active.allergies ? <p className="muted">過敏：{String(active.allergies)}</p> : null}
         </section>
       </div>
+      <WeatherCard />
       {theme === 'dog' || theme === 'cat' ? <SceneTiles theme={theme} /> : null}
       <div className="tiles">
         <article className="tile sand"><span>體重</span><strong>{latestWeight ?? '—'}</strong><small>{latestWeight ? 'kg' : '未有記錄'}</small></article>
