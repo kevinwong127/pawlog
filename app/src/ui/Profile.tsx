@@ -151,13 +151,11 @@ function AdvancedConnect() {
 }
 
 function Identity() {
-  const { db, active, updatePet, loadDemo, replaceDb } = useStore()
+  const { db, active, updatePet, replaceDb } = useStore()
   const [link, setLink] = useState('')
   const [phone, setPhone] = useState(() => localStorage.getItem(OWNER_PHONE_KEY) ?? '')
   const [note, setNote] = useState('請跟返平時份量')
-  const [blocked, setBlocked] = useState('')
   if (!active) return null
-  const real = db.pets.some((pet) => !isDemoPet(pet))
   const download = (filename: string, body: string) => {
     const blob = new Blob([body], { type: 'text/csv;charset=utf-8' })
     const url = URL.createObjectURL(blob)
@@ -207,16 +205,6 @@ function Identity() {
       <section className="card row">
         <button className="btn secondary" type="button" onClick={() => download(`${active.name}-健康.csv`, toCsv(['日期', '時間', '類型', '數值', '單位', '備註'], db.records.filter((row) => row.petId === active.id).map((row) => [row.date, row.time ?? '', RECORD_LABEL[row.type] ?? row.type, String(row.value ?? ''), row.unit ?? '', row.note ?? ''])))}>匯出健康記錄</button>
         <button className="btn secondary" type="button" onClick={() => download(`${active.name}-開支.csv`, toCsv(['日期', '分類', '金額', '備註'], db.expenses.filter((row) => row.petId === active.id).map((row) => [row.date, row.category ?? '', String(row.amount), row.note ?? ''])))}>匯出開支</button>
-      </section>
-      <section className="card stack">
-        <h2>示範</h2>
-        {real ? <p>你已經有自己嘅毛孩，示範唔會載入，避免同真實記錄混埋。</p> : (
-          <div className="row">
-            <button className="btn" type="button" onClick={() => setBlocked(loadDemo('mimmy') ? '' : '未有載入')}>載入 Mimmy</button>
-            <button className="btn secondary" type="button" data-testid="load-dodo" onClick={() => setBlocked(loadDemo('dodo') ? '' : '未有載入')}>載入豆豆</button>
-          </div>
-        )}
-        {blocked ? <p>{blocked}</p> : null}
       </section>
     </>
   )
