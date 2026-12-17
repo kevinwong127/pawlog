@@ -8,6 +8,7 @@ import { isDemoPet, speciesMeta } from '../lib/types'
 import { useStore } from '../store'
 import { Trend } from './Chart'
 import { PetWall } from './PetWall'
+import { WeatherCard } from './WeatherCard'
 
 export function Home({ notifyReady, onOpenMeds }: { notifyReady: boolean; onOpenMeds: () => void }) {
   const { db, active, setActiveId, checkIn, dismissDemo, addRecord } = useStore()
@@ -56,6 +57,7 @@ export function Home({ notifyReady, onOpenMeds }: { notifyReady: boolean; onOpen
         <p>{active.conditions.length ? `長期病：${active.conditions.join('、')}` : '未有長期病記錄'}</p>
         {active.allergies ? <p className="muted">過敏：{String(active.allergies)}</p> : null}
       </section>
+      <WeatherCard />
       <div className="tiles">
         <article className="tile sand"><span>體重</span><strong>{latestWeight ?? '—'}</strong><small>{latestWeight ? 'kg' : '未有記錄'}</small></article>
         <article className="tile mist"><span>呼吸</span><strong>{latestBreath ?? '—'}</strong><small>{latestBreath ? '下/分鐘' : '未有記錄'}</small></article>

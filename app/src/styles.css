@@ -393,6 +393,24 @@ th { color: var(--muted); font-weight: 650; font-size: 13px; }
 .report { white-space: pre-wrap; font-family: inherit; font-size: 15px; line-height: 1.6; }
 .subsection { margin-top: 16px; padding-top: 8px; border-top: 1px solid var(--line); }
 
+.weather { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.weather p { flex: 1; color: var(--muted); font-size: 15px; line-height: 1.55; }
+.weather-sun {
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  flex: 0 0 80px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #f59e0b, #ef7c0b);
+  color: #fff;
+  box-shadow: 0 6px 14px rgba(239, 124, 11, 0.28);
+}
+.weather-sun strong { font-size: 24px; line-height: 1; font-weight: 800; }
+.weather-sun span { margin-top: 4px; font-size: 11px; font-weight: 650; }
+
 .admin-app {
   min-height: 100dvh;
   max-width: 960px;
