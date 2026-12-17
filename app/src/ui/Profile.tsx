@@ -85,15 +85,17 @@ export function Profile({ onNotify }: { onNotify: () => void }) {
 
 function FeedbackBox() {
   const [text, setText] = useState('')
-  const [sent, setSent] = useState(false)
+  const [sent, setSent] = useState<'shared' | 'local' | ''>('')
   return (
     <form className="card stack" onSubmit={(event) => {
       event.preventDefault()
       if (!text.trim()) return
-      submitLocalFeedback(text)
-      void submitSharedFeedback(text)
-      setText('')
-      setSent(true)
+      void (async () => {
+        submitLocalFeedback(text)
+        const shared = await submitSharedFeedback(text)
+        setText('')
+        setSent(shared ? 'shared' : 'local')
+      })()
     }}>
       <h2>意見</h2>
       <p className="muted">講吓邊度唔順手。唔使寫病歷，亦唔會附帶毛孩紀錄。</p>
@@ -105,7 +107,8 @@ function FeedbackBox() {
         <button className="btn secondary" type="button" onClick={() => void submitPrivacy('export')}>要求匯出</button>
         <button className="btn danger" type="button" onClick={() => void submitPrivacy('delete')}>要求刪除</button>
       </div>
-      {sent ? <p>已交俾負責人。病歷冇一併送出。</p> : null}
+      {sent === 'shared' ? <p>已交俾負責人。病歷冇一併送出。</p> : null}
+      {sent === 'local' ? <p>已記低喺呢部機。病歷冇一併送出。</p> : null}
     </form>
   )
 }

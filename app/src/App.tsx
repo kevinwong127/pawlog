@@ -18,7 +18,6 @@ import { Money } from './ui/Money'
 import { Profile } from './ui/Profile'
 import { SearchSheet } from './ui/SearchSheet'
 import { ShareView } from './ui/ShareView'
-import { TrialGate } from './ui/TrialGate'
 import { Welcome } from './ui/Welcome'
 
 type Tab = AppTab
@@ -180,5 +179,5 @@ export function App() {
       </nav>
     </main>
   )
-  return <TrialGate>{app}</TrialGate>
+  return app
 }
