@@ -168,7 +168,7 @@ function Identity() {
     <>
       <form className="card stack" onSubmit={(event) => { event.preventDefault(); const data = new FormData(event.currentTarget); updatePet(active.id, { chipNo: String(data.get('chip') ?? ''), licenseNo: String(data.get('license') ?? ''), colorMarkings: String(data.get('color') ?? ''), allergies: String(data.get('allergy') ?? ''), neutered: data.get('neutered') === 'on', vetName: String(data.get('vet') ?? ''), vetPhone: String(data.get('vet-phone') ?? ''), breed: String(data.get('breed') ?? '') }) }}>
         <h2>證件及醫療資料</h2>
-        <PhotoField pet={active} onPhoto={(photo) => updatePet(active.id, { photo })} />
+        <PhotoField pet={active} onPhoto={(photo) => updatePet(active.id, { photo, cartoons: undefined })} />
         <label>品種<input name="breed" defaultValue={active.breed ?? ''} /></label>
         <label>晶片號<input name="chip" defaultValue={String(active.chipNo ?? '')} /></label>
         <label>狗牌/註冊證號<input name="license" defaultValue={String(active.licenseNo ?? '')} /></label>

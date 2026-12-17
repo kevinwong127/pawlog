@@ -25,6 +25,13 @@ export interface Pet {
   neuterDate?: string
   licenseNo?: string
   photo?: string
+  /** Drawings of this pet's photo, kept on the device. */
+  cartoons?: {
+    photoKey: string
+    hero?: string
+    status?: 'ready' | 'failed'
+    scenes: { id: string; label: string; image: string }[]
+  }
   colorMarkings?: string
   allergies?: string
   vetName?: string

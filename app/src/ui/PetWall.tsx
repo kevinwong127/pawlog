@@ -30,7 +30,7 @@ export function PetWall({ onClose }: { onClose: () => void }) {
         {PET_STATUS.map((item) => <button key={item.id} type="button" onClick={() => setFilter(item.id)}>{item.label}</button>)}
       </div>
       <div className="wall">
-        {pets.map((pet) => <PetCard key={pet.id} pet={pet} today={today} onOpen={() => { setActiveId(pet.id); onClose() }} onPhoto={(photo) => updatePet(pet.id, { photo })} onStatus={(status) => updatePet(pet.id, { status })} />)}
+        {pets.map((pet) => <PetCard key={pet.id} pet={pet} today={today} onOpen={() => { setActiveId(pet.id); onClose() }} onPhoto={(photo) => updatePet(pet.id, { photo, cartoons: undefined })} onStatus={(status) => updatePet(pet.id, { status })} />)}
         <button className="wall-card" type="button" onClick={() => setAdding(true)}>＋ 加寵物</button>
       </div>
       {adding ? (

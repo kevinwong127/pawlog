@@ -275,6 +275,8 @@ textarea { min-height: 96px; resize: vertical; }
 }
 
 .own-theme { margin-top: 8px; }
+.own-theme > .banner { margin-top: 8px; }
+.own-theme > .btn { margin-top: 8px; }
 .own-hero { position: relative; margin: 26px 12px 0; }
 .own-frame {
   position: relative;

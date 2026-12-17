@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { cartoonFailed, cartoonKey, cartoonNote, cartoonsReady, drawPetCartoons, shrinkCartoon } from '../lib/cartoon'
 import { ageLabel } from '../lib/dates'
 import { MIMMY_TIPS } from '../lib/demo'
 import { punctuality, recentSlots, slotStateLabel, todaySlots, type SlotView } from '../lib/meds'
 import { smartReminders } from '../lib/reminders'
 import { recentValues } from '../lib/stats'
 import { homeTheme, petPhoto, sceneLabels } from '../lib/theme'
+import { loadAi } from '../lib/storage'
 import { isDemoPet, speciesMeta, type Pet } from '../lib/types'
 import { useStore } from '../store'
 import dogPortrait from '../assets/dog-portrait.png'
@@ -211,9 +213,83 @@ function SceneTiles({ theme }: { theme: 'dog' | 'cat' }) {
 }
 
 function OwnPet({ pet, photo }: { pet: Pet; photo: string }) {
+  const { updatePet } = useStore()
+  const ready = cartoonsReady(pet.cartoons, photo, pet.species)
+  const failed = cartoonFailed(pet.cartoons, photo, pet.species)
+  const [attempt, setAttempt] = useState(0)
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    if (cartoonsReady(pet.cartoons, photo, pet.species)) {
+      setNote('')
+      return
+    }
+    if (cartoonFailed(pet.cartoons, photo, pet.species) && attempt === 0) {
+      setNote(cartoonNote(null))
+      return
+    }
+    const ai = loadAi(localStorage)
+    if (!ai) {
+      setNote(cartoonNote(null))
+      return
+    }
+    let cancelled = false
+    setBusy(true)
+    setNote('畫緊你嘅毛孩…')
+    void drawPetCartoons(ai.apiKey, photo, pet.species)
+      .then(async (drawn) => {
+        const hero = await shrinkCartoon(drawn.hero ?? '')
+        const scenes = []
+        for (const scene of drawn.scenes) scenes.push({ ...scene, image: await shrinkCartoon(scene.image) })
+        if (cancelled) return
+        updatePet(pet.id, { cartoons: { photoKey: drawn.photoKey, hero, scenes, status: 'ready' } })
+        setNote('')
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return
+        updatePet(pet.id, { cartoons: { photoKey: cartoonKey(photo, pet.species), scenes: [], status: 'failed' } })
+        setNote(cartoonNote(error))
+      })
+      .finally(() => {
+        if (!cancelled) setBusy(false)
+      })
+    return () => {
+      cancelled = true
+    }
+    // updatePet always writes through the latest store, so it is safe to keep this run stable.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [attempt, pet.cartoons, pet.id, pet.species, photo])
+
+  if (ready?.hero) {
+    return (
+      <section className="own-theme" data-testid="own-theme" data-cartoons="ready">
+        <div className="own-hero">
+          {LEAVES.map((leaf) => <img key={leaf.className} className={`own-leaf ${leaf.className}`} src={leaf.src} alt="" />)}
+          <img className="own-bow" src={bow} alt="" />
+          <div className="own-frame">
+            <img data-testid="pet-hero" data-art="cartoon" src={ready.hero} alt="" />
+          </div>
+        </div>
+        <p className="own-kicker">自己毛孩</p>
+        <h2 className="own-name">{pet.name}</h2>
+        <div className="scene-tiles" data-testid="cartoon-scenes">
+          {ready.scenes.map((scene) => (
+            <figure key={scene.id}>
+              <img src={scene.image} alt="" />
+              <figcaption>{scene.label}</figcaption>
+            </figure>
+          ))}
+        </div>
+      </section>
+    )
+  }
+
   const species = pet.species === 'dog' || pet.species === 'cat' ? pet.species : null
   return (
-    <section className="own-theme" data-testid="own-theme">
+    <section className="own-theme" data-testid="own-theme" data-cartoons="photo">
+      {note ? <p className="banner quiet" data-testid="cartoon-note">{note}</p> : null}
+      {failed && !busy ? <button className="btn secondary" type="button" data-testid="cartoon-retry" onClick={() => setAttempt((value) => value + 1)}>再試一次</button> : null}
       <div className="own-hero">
         {LEAVES.map((leaf) => <img key={leaf.className} className={`own-leaf ${leaf.className}`} src={leaf.src} alt="" />)}
         <img className="own-bow" src={bow} alt="" />
