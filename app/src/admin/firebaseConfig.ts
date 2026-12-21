@@ -2,6 +2,12 @@
  * Temporary shared project. Swap this object when Pawlog moves to its own project.
  * apiKey is the Pawlog web client key, not a model key.
  */
+/**
+ * Public reCAPTCHA Enterprise site key for App Check.
+ * This is not a secret. It stays empty until the console value is available in the repo.
+ */
+export const appCheckSiteKey = ''
+
 export const firebaseConfig = {
   apiKey: 'AIzaSyB9u2m70nkWPGipFb9fCI44UkACYkFyC7c',
   authDomain: 'kevin-455a3.firebaseapp.com',

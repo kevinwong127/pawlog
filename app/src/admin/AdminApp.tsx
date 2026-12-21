@@ -261,7 +261,7 @@ function Overview({ db, preview, onPreview, events, notes, linked }: { db: Admin
   return (
     <section>
       <h2>概況</h2>
-      <p className="muted">{linked ? '今日使用者係唔同試用碼，唔係病歷。' : '未連上其他用戶。下面只計呢部機，唔會用示範數字充當真實使用。'}</p>
+      <p className="muted">{linked ? '今日使用者按裝置或舊邀請碼分開，唔係病歷。' : '未連上其他用戶。下面只計呢部機，唔會用示範數字充當真實使用。'}</p>
       {usage.todayCalls === 0 ? <p className="banner" data-testid="admin-empty">{linked ? '未有試用者用量。' : '未有用量。唔會用示範數字充當真實使用。'}</p> : null}
       {usage.alert ? <p className="banner alert">{usage.alert}</p> : null}
       <div className="admin-metrics">
@@ -302,7 +302,7 @@ function Seats({ db, role, onSave, linked, events, notes, preview }: { db: Admin
   return (
     <section className="stack">
       <h2>試用名單</h2>
-      <p className="muted">邀請碼會俾其他用戶喺自己部機輸入。暫停、到期同裝置上限會生效。呢度唔顯示毛孩紀錄。</p>
+      <p className="muted">新同事唔使再輸入邀請碼。佢哋嘅用量同意見會喺「助手用量」按裝置分開，唔包含毛孩紀錄、相片或對話。下面嘅舊邀請碼仍然可以暫停。</p>
       <form className="card stack" onSubmit={(event) => {
         event.preventDefault()
         if (!allowed || !label.trim()) return
@@ -364,7 +364,7 @@ function Usage({ db, role, onSave, events, linked }: { db: AdminDb; role: AdminR
   return (
     <section className="stack">
       <h2>助手用量</h2>
-      <p className="muted">{linked ? '下面按試用者分開，唔會儲存問題內容。' : '未連上其他用戶，只計呢部機。'}估計費用未有連接。暫停之後，紀錄同藥物仍然用得。</p>
+      <p className="muted">{linked ? '下面按裝置或舊邀請碼分開，唔會儲存問題、相片或毛孩紀錄。' : '未連上其他用戶，只計呢部機。新同事要等共用規則更新之後先會出現喺呢度。'}估計費用未有連接。暫停之後，紀錄同藥物仍然用得。</p>
       <div className="admin-metrics">
         <Metric label="今日呼叫" value={String(usage.todayCalls)} />
         <Metric label="今個月" value={String(usage.monthCalls)} />
@@ -374,7 +374,7 @@ function Usage({ db, role, onSave, events, linked }: { db: AdminDb; role: AdminR
       {linked ? (people.length === 0 ? <p className="muted">未有試用者呼叫。</p> : people.map((person) => (
         <article className="card" key={person.seatId}>
           <strong>{person.label}</strong>
-          <p className="muted">碼 {person.seatId} · 今日 {person.today} · 今個月 {person.month} · 失敗 {person.failed} · 被擋 {person.blocked}</p>
+          <p className="muted">{person.seatId.startsWith('PL-') ? `碼 ${person.seatId}` : '未有邀請碼，按裝置分開'} · 今日 {person.today} · 今個月 {person.month} · 失敗 {person.failed} · 被擋 {person.blocked}</p>
         </article>
       ))) : null}
       <label className="card">{linked ? '每人每日上限（0 代表唔限，會套用到各試用者）' : '每人每日上限（0 代表唔限，未連接時只影響呢部機）'}

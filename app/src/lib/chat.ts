@@ -64,7 +64,7 @@ function repeatRequested(question: string) {
   return /^(再講一次|重複|再聽一次|頭先再講)[？?。\s]*$/.test(question.trim())
 }
 
-function isShortFollowUp(question: string) {
+export function isShortFollowUp(question: string) {
   const q = question.trim()
   if (/出街有什麼|心臟病有幾|食緊咩藥|今個月便便|近幾日呼吸/.test(q)) return false
   return /^(咁|噉|然後|繼續|頭先|剛才|上面|要帶|使唔使|點解|再講|再問|多帶|帶唔帶|要唔要|帶水|要水)/.test(q) || q.length <= 12
@@ -104,8 +104,9 @@ export function focusedFollowUp(question: string, history: ChatLine[], pet: Pet)
   if (topic === '出街' && /牽繩|胸背|頸圈/.test(q)) return `要。${pet.name} 用合身胸背帶或者頸圈，牽繩扣實。牌上面寫名字同電話。`
   if (topic === '出街' && /幾耐|幾多分鐘|行幾/.test(q)) return `第一程大約十至十五分鐘就夠。${pet.name} 適應到先慢慢加。熱天改早晚。`
   if (topic === '出街' && /熱|中暑/.test(q)) return `熱就縮短路程，多帶水，避開燙腳嘅路面。${pet.name} 如果喘或者流口水，移到陰涼處並聯絡獸醫。`
-  if (topic) {
-    return `頭先講緊${topic}。就你而家問嘅「${q}」，我只答呢一問：${pet.name} 一次準備一樣就得。想我再答具體一樣，直接講個名。`
-  }
   return null
+}
+
+export function followUpTopic(history: ChatLine[]) {
+  return topicOf(history)
 }

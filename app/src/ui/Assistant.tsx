@@ -6,6 +6,7 @@ import { appendUsage, loadPublic, loadUsage } from '../admin/store'
 import { answerLocal } from '../lib/answer'
 import { chatThread } from '../lib/chat'
 import { askGemini, askGeminiImage, buildSystemPrompt, GeminiError } from '../lib/gemini'
+import { askTrialPhoto, askTrialText } from '../lib/trialModel'
 import { parsePhotoJson, PHOTO_PROMPT, resizeImage } from '../lib/photo'
 import { loadAi } from '../lib/storage'
 import { formatDate, uid } from '../lib/dates'
@@ -53,7 +54,12 @@ export function Assistant({ initialQuestion = '' }: { initialQuestion?: string }
     setText('')
     setBusy(true)
     const history = messages.map((turn) => ({ role: turn.role, text: turn.text }))
-    const remoteGate = sharedConfigured() ? await seatGate() : 'ok'
+    let remoteGate: 'ok' | 'paused' | 'cap' = 'ok'
+    try {
+      remoteGate = sharedConfigured() ? await seatGate() : 'ok'
+    } catch {
+      remoteGate = 'ok'
+    }
     const notice = (sharedConfigured() ? await loadRuntime() : null) ?? loadPublic(localStorage)
     const seat = storedTrial()
     const seatEvents = seat ? loadUsage(localStorage).filter((event) => event.seatId === seat.code || !event.seatId) : loadUsage(localStorage)
@@ -78,7 +84,7 @@ export function Assistant({ initialQuestion = '' }: { initialQuestion?: string }
     const local = answerLocal(question, pet, db, new Date(), history)
     store.saveChat(pet.id, pending)
     const ai = loadAi(localStorage)
-    const keepLocal = !ai || local.preferLocal || local.kind === 'query' || local.kind === 'record' || local.kind === 'expense'
+    const keepLocal = local.preferLocal || local.kind === 'query' || local.kind === 'record' || local.kind === 'expense'
     try {
       if (keepLocal && !local.emergency) {
         push(pending, local.text, local)
@@ -86,14 +92,10 @@ export function Assistant({ initialQuestion = '' }: { initialQuestion?: string }
         void recordSharedUsage('answered')
         return
       }
-      if (!ai) {
-        push(pending, local.text, local)
-        const kind = local.emergency ? 'blocked' : 'answered'
-        appendUsage(localStorage, kind)
-        void recordSharedUsage(kind)
-        return
-      }
-      const remote = await askGemini(ai.apiKey, buildSystemPrompt(pet, db, question), question, fetch, history)
+      const prompt = buildSystemPrompt(pet, db, question)
+      const remote = ai
+        ? await askGemini(ai.apiKey, prompt, question, fetch, history)
+        : await askTrialText(prompt, question, history)
       const combined = local.emergency ? `${local.text}\n\n補充（仍然唔係診斷）：\n${remote}` : remote
       push(pending, combined, local, combined)
       const kind = local.emergency ? 'blocked' : 'answered'
@@ -115,15 +117,11 @@ export function Assistant({ initialQuestion = '' }: { initialQuestion?: string }
 
   async function readPhoto(file: File) {
     const ai = loadAi(localStorage)
-    if (!ai) {
-      setHint('而家未開相片分析。你可以直接打字描述張相入面嘅情況。')
-      return
-    }
     setHint('')
     setBusy(true)
     try {
       const jpeg = await resizeImage(file)
-      const raw = await askGeminiImage(ai.apiKey, PHOTO_PROMPT, jpeg)
+      const raw = ai ? await askGeminiImage(ai.apiKey, PHOTO_PROMPT, jpeg) : await askTrialPhoto(PHOTO_PROMPT, jpeg)
       const parsed = parsePhotoJson(raw)
       if (!parsed) {
         setHint('睇唔清張相。試多一次，或者用文字講俾我聽。')

@@ -1,5 +1,6 @@
 import { GeminiError } from './gemini'
 import { resizeImage } from './photo'
+import { drawTrialImage } from './trialModel'
 
 /** Current Gemini image model. Text chat stays on gemini-3.8-flash. */
 export const CARTOON_MODEL = 'gemini-3.1-flash-image'
@@ -170,15 +171,20 @@ async function drawOne(apiKey: string, photo: { mime: string; data: string }, po
   return image
 }
 
+async function drawPose(apiKey: string, parts: { mime: string; data: string }, pose: string | null, aspect: string, fetchImpl: typeof fetch) {
+  if (apiKey) return drawOne(apiKey, parts, pose, aspect, fetchImpl)
+  return drawTrialImage(illustrationPrompt(pose), parts.mime, parts.data, aspect, fetchImpl)
+}
+
 export async function drawPetCartoons(apiKey: string, photo: string, species: unknown, fetchImpl: typeof fetch = fetch) {
   const parts = photoParts(photo)
   if (!parts) throw new GeminiError('unknown', CALM)
   const poses = cartoonPoses(species)
-  const hero = await drawOne(apiKey, parts, null, '4:3', fetchImpl)
+  const hero = await drawPose(apiKey, parts, null, '4:3', fetchImpl)
   const scenes: CartoonScene[] = []
   for (const pose of poses) {
     try {
-      const image = await drawOne(apiKey, parts, pose.pose, '1:1', fetchImpl)
+      const image = await drawPose(apiKey, parts, pose.pose, '1:1', fetchImpl)
       scenes.push({ id: pose.id, label: pose.label, image })
     } catch (error) {
       if (error instanceof GeminiError && (error.kind === 'invalid-key' || error.kind === 'quota')) throw error

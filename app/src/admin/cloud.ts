@@ -245,16 +245,35 @@ export async function seatGate(fetcher: FetchLike = fetch): Promise<'ok' | 'paus
   return 'ok'
 }
 
+async function visitorIdentity(fetcher: FetchLike): Promise<{ code: string; label: string } | null> {
+  const saved = storedTrial()
+  if (saved) return saved
+  if (!await ensureDeviceAuth(fetcher)) return null
+  const raw = localStorage.getItem(DEVICE_AUTH)
+  if (!raw) return null
+  try {
+    const token = JSON.parse(raw) as { localId?: string }
+    if (!token.localId) return null
+    const tail = token.localId.replace(/[^a-zA-Z0-9]/g, '').slice(-4).toUpperCase()
+    return { code: token.localId, label: `裝置 ${tail || '新'}` }
+  } catch {
+    return null
+  }
+}
+
 export async function recordSharedUsage(kind: UsageKind, fetcher: FetchLike = fetch) {
-  const seat = storedTrial()
-  if (!seat || !sharedConfigured()) return false
-  if (!await ensureDeviceAuth(fetcher)) return false
-  const got = await authed(fetcher, 'device', `${base()}/trialCodes/${seat.code}`)
-  const current = seatFromDoc(readDoc((got?.data ?? null) as { name?: string; fields?: Record<string, unknown> } | null))
-  if (!current) return false
-  const next = countCall(markDevice(current, deviceId()))
-  const counted = await patchSeat(fetcher, next, ['devices', 'lastUsedAt', 'today', 'todayCount'])
-  if (!counted) return false
+  if (!sharedConfigured()) return false
+  const seat = await visitorIdentity(fetcher)
+  if (!seat) return false
+  if (storedTrial()) {
+    if (!await ensureDeviceAuth(fetcher)) return false
+    const got = await authed(fetcher, 'device', `${base()}/trialCodes/${seat.code}`)
+    const current = seatFromDoc(readDoc((got?.data ?? null) as { name?: string; fields?: Record<string, unknown> } | null))
+    if (!current) return false
+    const next = countCall(markDevice(current, deviceId()))
+    const counted = await patchSeat(fetcher, next, ['devices', 'lastUsedAt', 'today', 'todayCount'])
+    if (!counted) return false
+  }
   const body = usageBody(seat.code, seat.label, kind)
   const created = await authed(fetcher, 'device', `${base()}/usage`, {
     method: 'POST',
@@ -265,7 +284,12 @@ export async function recordSharedUsage(kind: UsageKind, fetcher: FetchLike = fe
 
 export async function loadRuntime(fetcher: FetchLike = fetch): Promise<PublicNotice | null> {
   if (!sharedConfigured()) return null
-  const response = await fetcher(`${base()}/runtime/public`)
+  let response: Response
+  try {
+    response = await fetcher(`${base()}/runtime/public`)
+  } catch {
+    return null
+  }
   if (!response.ok) return null
   const doc = readDoc(await response.json())
   if (!doc) return null
@@ -376,9 +400,8 @@ export async function saveAnnouncement(item: Announcement, fetcher: FetchLike = 
 }
 
 export async function submitFeedback(text: string, fetcher: FetchLike = fetch) {
-  const seat = storedTrial()
+  const seat = await visitorIdentity(fetcher)
   if (!seat) return false
-  if (!await ensureDeviceAuth(fetcher)) return false
   const body = feedbackBody(seat.code, seat.label, text)
   const created = await authed(fetcher, 'device', `${base()}/feedback`, { method: 'POST', body: JSON.stringify({ fields: fieldsOf(body) }) })
   return created?.status === 200

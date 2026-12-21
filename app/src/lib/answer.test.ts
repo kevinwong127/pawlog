@@ -110,6 +110,21 @@ describe('pet care questions', () => {
     expect(follow.text.length).toBeLessThan(first.text.length)
   })
 
+  it('answers a short follow-up from the earlier topic and the pet record', () => {
+    const history = [
+      { role: 'user' as const, text: '我想帶豆豆出街，可以當一次短途出門' },
+      { role: 'assistant' as const, text: '要帶水。' },
+    ]
+    const reply = answerLocal('要帶玩具嗎', pet, db, now, history)
+    expect(reply.text).toContain('玩具')
+    expect(reply.text).toContain(pet.name)
+    expect(reply.text).toContain('頭先講緊出街')
+    expect(reply.text).not.toContain('直接講個名')
+    const breath = answerLocal('呼吸點', pet, db, now, history)
+    expect(breath.text).toContain('呼吸率')
+    expect(breath.text).not.toContain('直接講個名')
+  })
+
   it('a count follow-up uses the file and does not copy a number from the previous reply', () => {
     const history = [
       { role: 'user' as const, text: '今個月便便幾多次' },

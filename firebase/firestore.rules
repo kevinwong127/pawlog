@@ -73,15 +73,27 @@ service cloud.firestore {
         );
     }
 
-    match /usage/{id} {
-      allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(['at', 'day', 'month', 'kind', 'seatId', 'label'])
+    function usageShape() {
+      return request.resource.data.keys().hasOnly(['at', 'day', 'month', 'kind', 'seatId', 'label'])
         && request.resource.data.kind in ['answered', 'failed', 'blocked']
         && request.resource.data.seatId is string
         && request.resource.data.seatId.size() > 0
-        && request.resource.data.seatId.matches('^PL-[A-Z0-9]{4,12}$')
-        && request.resource.data.label.size() < 40
+        && request.resource.data.seatId.size() < 80
+        && request.resource.data.label is string
+        && request.resource.data.label.size() < 40;
+    }
+
+    function knownTrialSeat() {
+      return request.resource.data.seatId.matches('^PL-[A-Z0-9]{4,12}$')
         && exists(/databases/$(database)/documents/trialCodes/$(request.resource.data.seatId));
+    }
+
+    function thisDevice() {
+      return request.resource.data.seatId == request.auth.uid;
+    }
+
+    match /usage/{id} {
+      allow create: if signedIn() && usageShape() && (knownTrialSeat() || thisDevice());
       allow read: if isOwner();
       allow update, delete: if false;
     }
@@ -94,8 +106,11 @@ service cloud.firestore {
         && request.resource.data.text is string
         && request.resource.data.text.size() > 0
         && request.resource.data.text.size() < 1000
-        && request.resource.data.seatId.matches('^PL-[A-Z0-9]{4,12}$')
-        && exists(/databases/$(database)/documents/trialCodes/$(request.resource.data.seatId));
+        && request.resource.data.seatId is string
+        && request.resource.data.seatId.size() > 0
+        && request.resource.data.seatId.size() < 80
+        && request.resource.data.label.size() < 40
+        && (knownTrialSeat() || thisDevice());
       allow read, update: if isOwner();
       allow delete: if false;
     }

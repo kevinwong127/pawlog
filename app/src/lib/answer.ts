@@ -1,4 +1,4 @@
-import { focusedFollowUp, inheritedRecordQuestion, type ChatLine } from './chat'
+import { focusedFollowUp, followUpTopic, inheritedRecordQuestion, isShortFollowUp, type ChatLine } from './chat'
 import { guideForQuestion, openPetAnswer } from './careGuide'
 import { periodLabel } from './dates'
 import { classifyIntent, type PeriodWord } from './intent'
@@ -137,6 +137,29 @@ function emergencyText(db: PawDB, pet: Pet, flag: string, now: Date) {
     .join('\n')
 }
 
+function shortFollowUpText(question: string, pet: Pet, db: PawDB, now: Date, history: ChatLine[]) {
+  const q = question.trim()
+  const topic = followUpTopic(history)
+  const lines = [topic ? `頭先講緊${topic}。而家只答「${q}」。` : `而家只答「${q}」。`]
+  if (/藥|食緊/.test(q)) lines.push(`藥物：${medLine(pet)}`)
+  if (/呼吸|喘/.test(q)) lines.push(breathLine(db, pet, now))
+  if (/體重|磅/.test(q)) lines.push(weightLine(db, pet, now))
+  if (/便便|屙|屎/.test(q)) {
+    const { total, days } = sumRecords(db, pet, 'poo', 'month', now)
+    lines.push(`${pet.name}今個月便便共 ${total} 次（${days} 日有記錄）。呢個數係記錄加總，我唔會估。`)
+  }
+  const guided = guideForQuestion(q, pet)
+  if (guided) lines.push(guided)
+  else if (topic === '出街' && /玩具|波|毛巾|衫/.test(q)) {
+    lines.push(`${pet.name} 出街可以帶一件熟悉嘅玩具或者毛巾，一次帶一樣就得。細件同會散嘅物件唔好帶，避免吞落肚。`)
+  } else if (!/藥|食緊|呼吸|喘|體重|磅|便便|屙|屎/.test(q)) {
+    lines.push(openPetAnswer(q, pet))
+  }
+  if (pet.conditions.length) lines.push(`${pet.name} 檔案有：${pet.conditions.join('、')}。`)
+  if (pet.allergies) lines.push(`過敏：${pet.allergies}。`)
+  return lines.join('\n')
+}
+
 function careText(db: PawDB, pet: Pet, question: string, now: Date) {
   const meta = speciesMeta(String(pet.species))
   const lines = [
@@ -184,6 +207,9 @@ export function answerLocal(question: string, pet: Pet, db: PawDB, now = new Dat
   }
   const focused = focusedFollowUp(question, history, pet)
   if (focused) return { text: focused, emergency: false, kind: 'knowledge', preferLocal: true }
+  if (history.some((turn) => turn.role === 'user') && isShortFollowUp(question)) {
+    return { text: shortFollowUpText(question, pet, db, now, history), emergency: false, kind: 'knowledge' }
+  }
 
   const intent = classifyIntent(question)
   if (intent?.intent === 'query') {
