@@ -29,10 +29,10 @@ async function appCheckToken(): Promise<string> {
       enterprise.execute(siteKey, { action: 'model' }).then(resolve).catch(reject)
     })
   })
-  const exchanged = await fetch(`https://firebaseappcheck.googleapis.com/v1/projects/${firebaseConfig.projectId}/apps/${firebaseConfig.appId}:exchangeRecaptchaEnterpriseToken?key=${encodeURIComponent(firebaseConfig.apiKey)}`, {
+  const exchanged = await fetch(`https://content-firebaseappcheck.googleapis.com/v1/projects/${firebaseConfig.projectId}/apps/${firebaseConfig.appId}:exchangeRecaptchaEnterpriseToken?key=${encodeURIComponent(firebaseConfig.apiKey)}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ recaptchaEnterpriseToken: actionToken }),
+    body: JSON.stringify({ recaptcha_enterprise_token: actionToken }),
   })
   if (!exchanged.ok) return ''
   const data = await exchanged.json() as { token?: string }

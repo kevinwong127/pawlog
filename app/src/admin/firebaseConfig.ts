@@ -3,10 +3,10 @@
  * apiKey is the Pawlog web client key, not a model key.
  */
 /**
- * Public reCAPTCHA Enterprise site key for App Check.
- * This is not a secret. It stays empty until the console value is available in the repo.
+ * Public reCAPTCHA Enterprise site key for App Check on Pawlog Web.
+ * This is not a secret model key. The key is limited to kevinwong127.github.io.
  */
-export const appCheckSiteKey = ''
+export const appCheckSiteKey = '6LcpNEEuAAAAAL16GyOdi2ToSqwIrPhj4jY2GtAD'
 
 export const firebaseConfig = {
   apiKey: 'AIzaSyB9u2m70nkWPGipFb9fCI44UkACYkFyC7c',

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { appCheckSiteKey } from '../admin/firebaseConfig'
 import { askTrialText } from './trialModel'
 
 describe('trial model', () => {
@@ -15,5 +16,7 @@ describe('trial model', () => {
     const body = JSON.parse(String(init.body)) as { contents: { parts: { text: string }[] }[] }
     expect(body.contents.at(-1)?.parts[0].text).toBe('要帶水嗎')
     expect(JSON.stringify(body)).not.toMatch(/便便共|photo|病歷/)
+    expect(appCheckSiteKey.startsWith('6L')).toBe(true)
+    expect(appCheckSiteKey).not.toMatch(/^AIza/)
   })
 })
