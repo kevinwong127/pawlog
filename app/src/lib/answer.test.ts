@@ -137,22 +137,26 @@ describe('pet care questions', () => {
     expect(reply.text).not.toContain('便便袋')
   })
 
-  it('does not answer a hospital question with the generic daily-care paragraph', () => {
+  it('answers a hospital question about what was asked', () => {
     const reply = answerLocal('灣仔有寵物醫院嗎？', pet, db, now)
     expect(reply.kind).toBe('knowledge')
-    expect(reply.preferLocal).not.toBe(true)
+    expect(reply.text).toContain('灣仔')
+    expect(reply.text).toContain('寵物醫院')
+    expect(reply.text).toContain(pet.name)
     expect(reply.text).not.toContain('呢條我可以從日常照顧講')
     expect(reply.text).not.toContain('精神、食慾、飲水、便便同活動')
-    expect(reply.text).not.toMatch(/診所名|地址|開放時間/)
-    expect(reply.text).toContain('而家答唔到')
+    expect(reply.text).not.toContain('而家答唔到')
+    expect(reply.text).toContain('唔會估邊一間、地址或者開放時間')
     expect(reply.text).not.toContain('Gemini')
     expect(reply.text).not.toContain('Firebase')
   })
 
-  it('does not fill an unmatched pet question with the daily-care paragraph', () => {
+  it('answers an unmatched pet question about what was asked', () => {
     const reply = answerLocal('新屋企點樣幫佢適應', pet, db, now)
+    expect(reply.text).toContain('新屋企')
+    expect(reply.text).toContain(pet.name)
     expect(reply.text).not.toContain('呢條我可以從日常照顧講')
-    expect(reply.text).toContain('而家答唔到')
+    expect(reply.text).not.toContain('而家答唔到')
     expect(reply.text).not.toContain('未有足夠把握')
     expect(reply.text).not.toContain('Gemini')
   })

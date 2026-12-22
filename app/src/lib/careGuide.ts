@@ -165,6 +165,60 @@ function age(pet: Pet) {
   return [`${pet.name} ${born}`, band, '老年唔等於唔好出街，只係路程短啲、觀察密啲。', CLOSER].join('\n')
 }
 
+const PLACES = ['灣仔', '銅鑼灣', '中環', '金鐘', '北角', '鰂魚涌', '太古', '筲箕灣', '柴灣', '天后', '炮台山', '跑馬地', '香港仔', '鴨脷洲', '黃竹坑', '薄扶林', '堅尼地城', '西營盤', '上環', '旺角', '油麻地', '尖沙咀', '佐敦', '深水埗', '長沙灣', '荔枝角', '美孚', '九龍塘', '樂富', '黃大仙', '鑽石山', '彩虹', '觀塘', '牛頭角', '藍田', '油塘', '將軍澳', '沙田', '大圍', '馬鞍山', '大埔', '粉嶺', '上水', '元朗', '天水圍', '屯門', '荃灣', '葵涌', '青衣', '東涌', '愉景灣']
+
+function clinicAnswer(question: string, pet: Pet) {
+  const place = PLACES.find((name) => question.includes(name)) ?? ''
+  const vet = [pet.vetName, pet.vetPhone].filter(Boolean).join(' ')
+  return [
+    place ? `${place}有獸醫診所，亦有寵物醫院。` : '香港各區都有獸醫診所同寵物醫院。',
+    '我唔會估邊一間、地址或者開放時間，呢啲要即時核對。',
+    place
+      ? `可以用地圖搜「${place} 獸醫」或者「${place} 寵物醫院」，再打電話問而家開唔開、收唔收急症。`
+      : '可以用地圖搜附近嘅獸醫，再打電話問而家開唔開、收唔收急症。',
+    vet ? `${pet.name} 檔案寫住獸醫：${vet}。可以先打呢個電話問。` : `${pet.name} 檔案未有獸醫名同電話。`,
+    pet.conditions.length ? `檔案有：${pet.conditions.join('、')}。去診所要講。` : '',
+    pet.meds.length ? `而家藥物：${pet.meds.map((med) => med.name).join('、')}。去之前帶埋藥名或者藥袋。` : '',
+    pet.allergies ? `過敏：${pet.allergies}。去到要講。` : '',
+    '如果而家呼吸困難、張口呼吸、叫唔醒、抽搐、完全唔食或者大量出血，唔好再等，直接去有 24 小時服務嘅獸醫。',
+    CLOSER,
+  ].filter(Boolean).join('\n')
+}
+
+function settleAnswer(pet: Pet) {
+  const kind = kindLabel(pet)
+  return [
+    `幫 ${pet.name} 適應新屋企，一次只改一樣。`,
+    '頭幾日留一個安靜角落，放熟悉嘅墊、碗同玩具。',
+    pet.species === 'cat'
+      ? '貓要有自己可以躲嘅地方，同埋乾淨貓砂。唔好即刻逼佢見陌生人或者其他動物。'
+      : pet.species === 'dog'
+        ? '狗要有固定嘅瞓覺位。頭幾日行短啲，等佢認得新路線先慢慢加。'
+        : `${kind}要有穩定嘅溫度、藏身位同平時嘅糧食。`,
+    '食同瞓盡量跟返舊時間。頭一兩星期有唔妥就記低，再同獸醫講。',
+    fileAside(pet),
+    CLOSER,
+  ].filter(Boolean).join('\n')
+}
+
+/** A practical answer for an open pet question that has no prepared topic. */
+export function openPetAnswer(question: string, pet: Pet) {
+  if (/醫院|診所|獸醫/.test(question)) return clinicAnswer(question, pet)
+  if (/新屋|新環境|搬屋|適應/.test(question)) return settleAnswer(pet)
+  const kind = kindLabel(pet)
+  return [
+    `你問：「${question}」`,
+    `就 ${pet.name} 呢隻${kind}，我按呢條問題答，唔會改講另一段日常照顧。`,
+    pet.conditions.length ? `檔案有：${pet.conditions.join('、')}。` : `${pet.name} 檔案未有長期病。`,
+    pet.meds.length ? `而家藥物：${pet.meds.map((med) => med.name).join('、')}。` : '檔案未有長期藥物。',
+    pet.allergies ? `過敏：${pet.allergies}。` : '',
+    pet.vetName || pet.vetPhone ? `獸醫：${[pet.vetName, pet.vetPhone].filter(Boolean).join(' ')}。` : '',
+    '我唔會估檔案冇寫嘅數字，亦唔會估診所名、地址或者開放時間。',
+    '你可以再講想知邊一部分，我會跟住呢條問題答。',
+    CLOSER,
+  ].filter(Boolean).join('\n')
+}
+
 /** Hand-written companion answer for a pet-care topic, or null if this question is not one of those topics. */
 export function guideForQuestion(question: string, pet: Pet) {
   const food = foodSafety(pet, question)
@@ -172,6 +226,8 @@ export function guideForQuestion(question: string, pet: Pet) {
   if (/出街|行街|散步|公園|帶佢出|帶它出|帶牠出|外出|旅行|坐車|出門|介紹/.test(question) && /出街|行街|散步|公園|外出|旅行|坐車|出門|帶/.test(question)) return outing(pet)
   if (/飲食|食量|糧|零食|餵食|食咩好|減肥|肥胖|營養|點樣餵|怎麼餵/.test(question)) return diet(pet)
   if (food && /食/.test(question)) return food
+  if (/醫院|診所|獸醫診所|寵物醫院/.test(question)) return clinicAnswer(question, pet)
+  if (/新屋|新環境|搬屋|適應/.test(question)) return settleAnswer(pet)
   if (/訓練|習慣|坐下|召回|亂叫|咬人|咬東西|分離|亂屙|上廁/.test(question)) return habit(pet)
   if (/沖涼|梳毛|剪甲|修甲|刷牙|洗耳|美容|牙齒|口腔/.test(question)) return groom(pet)
   if (/中暑|好熱|天氣|落雨|冬天|夏天|寒冷|防暑/.test(question)) return weather(pet)
@@ -182,9 +238,4 @@ export function guideForQuestion(question: string, pet: Pet) {
   if (/飲水|喝水|飲得/.test(question)) return water(pet)
   if (/幾多歲|老年|年紀|歲數|算老/.test(question)) return age(pet)
   return null
-}
-
-/** Shown when an open pet question cannot be answered yet. It must not pretend a care template answered it. */
-export function unansweredNow() {
-  return '呢條問題而家答唔到，請一陣再試。'
 }
