@@ -79,7 +79,6 @@ describe('pet care questions', () => {
     expect(reply.text).toContain('便便袋')
     expect(reply.text).toContain('水')
     expect(reply.text).toContain(pet.name)
-    expect(reply.text).toContain('唔能夠取代獸醫')
     expect(reply.text).not.toContain('未有足夠把握')
     expect(reply.text).not.toMatch(/便便共\s*[1-9]/)
   })
@@ -110,6 +109,21 @@ describe('pet care questions', () => {
     expect(follow.text.length).toBeLessThan(first.text.length)
   })
 
+  it('answers a short follow-up from the earlier topic and the pet record', () => {
+    const history = [
+      { role: 'user' as const, text: '我想帶豆豆出街，可以當一次短途出門' },
+      { role: 'assistant' as const, text: '要帶水。' },
+    ]
+    const reply = answerLocal('要帶玩具嗎', pet, db, now, history)
+    expect(reply.text).toContain('玩具')
+    expect(reply.text).toContain(pet.name)
+    expect(reply.text).toContain('頭先講緊出街')
+    expect(reply.text).not.toContain('直接講個名')
+    const breath = answerLocal('呼吸點', pet, db, now, history)
+    expect(breath.text).toContain('呼吸率')
+    expect(breath.text).not.toContain('直接講個名')
+  })
+
   it('a count follow-up uses the file and does not copy a number from the previous reply', () => {
     const history = [
       { role: 'user' as const, text: '今個月便便幾多次' },
@@ -122,12 +136,177 @@ describe('pet care questions', () => {
     expect(reply.text).not.toContain('便便袋')
   })
 
-  it('still answers an unmatched pet question instead of sending the person away', () => {
+  it('answers a hospital question about what was asked', () => {
+    const reply = answerLocal('灣仔有寵物醫院嗎？', pet, db, now)
+    expect(reply.kind).toBe('knowledge')
+    expect(reply.text.startsWith('有。')).toBe(true)
+    expect(reply.text).toContain('灣仔動物醫院')
+    expect(reply.text).toContain('皇后大道東獸醫診所')
+    expect(reply.text).toContain('The Pet Vet')
+    expect(reply.text).toContain('香港愛護動物協會')
+    expect(reply.text).toContain('交加里7號')
+    expect(reply.text).not.toContain('呢條我可以從日常照顧講')
+    expect(reply.text).not.toContain('我唔會估')
+    expect(reply.text).not.toContain('檔案未有')
+    expect(reply.text).not.toContain('呼吸困難')
+    expect(reply.text).not.toContain('唔能夠取代獸醫')
+    expect(reply.text).not.toContain('地圖')
+    expect(reply.text).not.toContain('Gemini')
+    expect(reply.text).not.toContain('Firebase')
+  })
+
+  it('answers an unmatched pet question about what was asked', () => {
     const reply = answerLocal('新屋企點樣幫佢適應', pet, db, now)
+    expect(reply.text).toContain('新屋企')
     expect(reply.text).toContain(pet.name)
-    expect(reply.text.length).toBeGreaterThan(40)
+    expect(reply.text).not.toContain('呢條我可以從日常照顧講')
+    expect(reply.text).not.toContain('而家答唔到')
     expect(reply.text).not.toContain('未有足夠把握')
     expect(reply.text).not.toContain('Gemini')
+  })
+
+  it('answers why a dog circles, without daily care or a missing-answer line', () => {
+    const reply = answerLocal('狗點解會轉圈', pet, db, now)
+    expect(reply.text).toContain('轉圈')
+    expect(reply.text).toContain('追自己條尾')
+    expect(reply.text).not.toContain('未有可以核實')
+    expect(reply.text).not.toContain('固定作息')
+    expect(reply.text).not.toContain('呢條我可以從日常照顧講')
+  })
+
+  it('answers kneading and Hong Kong transport questions directly', () => {
+    const knead = answerLocal('貓點解會踩奶', pet, db, now)
+    expect(knead.text).toContain('踩奶')
+    expect(knead.text).not.toContain('未有可以核實')
+    const mtr = answerLocal('港鐵可唔可以帶狗', pet, db, now)
+    expect(mtr.text).toContain('港鐵')
+    expect(mtr.text).toContain('導盲犬')
+    expect(mtr.text).not.toContain('未有可以核實')
+  })
+
+  it('does not replace an unmatched ordinary question with daily care', () => {
+    const reply = answerLocal('狗點解會轉圈', pet, db, now)
+    expect(reply.text).not.toContain('固定作息')
+    expect(reply.text).not.toContain('出門用牽繩')
+    expect(reply.text).not.toContain('呢條我可以從日常照顧講')
+    expect(reply.text).not.toContain('精神、食慾、飲水、便便同活動')
+  })
+
+  it('does not turn a medicine question that mentions a vet into a clinic list', () => {
+    const reply = answerLocal('獸醫叫我點餵藥', pet, db, now)
+    expect(reply.text).not.toContain('灣仔動物醫院')
+    expect(reply.text).not.toContain('有。灣仔有寵物醫院')
+  })
+
+  it('answers a wide set of ordinary pet questions directly', () => {
+    const questions = [
+      '狗點解會轉圈',
+      '貓點解會踩奶',
+      '狗成日舔地板',
+      '貓半夜周圍跑',
+      '狗突然周圍衝',
+      '貓匿埋唔出嚟',
+      '狗一見人就吠',
+      '貓哈氣係咩意思',
+      '狗搖尾係咪開心',
+      '幼犬一日食幾多餐',
+      '幼貓可唔可以飲牛奶',
+      '老狗行得慢',
+      '貓唔用貓砂盆',
+      '狗有跳蚤點算',
+      '貓要打咩疫苗',
+      '狗幾時絕育',
+      '貓懷孕有咩徵狀',
+      '狗口臭',
+      '貓刷牙',
+      '狗沖涼幾耐一次',
+      '貓唔肯飲水',
+      '狗便秘',
+      '貓嘔毛球',
+      '狗耳仔好臭',
+      '貓眼屎多',
+      '狗咳',
+      '貓跛',
+      '狗驚打雷',
+      '兩隻貓打交',
+      '狗寄養要準備咩',
+      '貓走失點算',
+      '港鐵可唔可以帶狗',
+      '香港狗要唔要領牌',
+      '銅鑼灣有冇獸醫',
+      '狗可唔可以食芝士',
+      '貓可唔可以食提子',
+      '狗一日飲幾多水',
+      '貓瞓幾耐先正常',
+      '狗點樣教坐下',
+      '貓抓梳化',
+      '狗食草',
+      '貓追尾巴',
+      '狗怕剪指甲',
+      '貓唔俾人抱',
+      '狗坐車嘔',
+      '夏天點樣照顧狗',
+      '貓可唔可以出街',
+      '狗牌唔見咗',
+      '幼犬幾時可以出街',
+      '貓呼嚕係咩意思',
+    ]
+    for (const question of questions) {
+      const reply = answerLocal(question, pet, db, now)
+      expect(reply.text, question).not.toContain('未有可以核實')
+      expect(reply.text, question).not.toContain('呢條我可以從日常照顧講')
+      expect(reply.text, question).not.toContain('固定作息：食、行、玩、瞓')
+      expect(reply.text, question).not.toContain('呢件事要按身體')
+      expect(reply.text, question).not.toContain('記一筆')
+      expect(reply.text.length, question).toBeGreaterThan(12)
+    }
+    expect(answerLocal('狗驚打雷', pet, db, now).text).toContain('打雷')
+    expect(answerLocal('貓抓梳化', pet, db, now).text).toContain('抓板')
+    expect(answerLocal('貓嘔毛球', pet, db, now).text).toContain('毛球')
+    expect(answerLocal('狗可唔可以食芒果', pet, db, now).text).toContain('芒果')
+    expect(answerLocal('幼犬一日食幾多餐', pet, db, now).text).toContain('三至四餐')
+    expect(answerLocal('貓砂幾耐換一次', pet, db, now).text).toContain('貓砂')
+    expect(answerLocal('貓可唔可以食蒜', pet, db, now).text).toContain('蒜')
+    expect(answerLocal('沙田有冇獸醫', pet, db, now).text).toContain('沙田')
+    expect(answerLocal('沙田有冇獸醫', pet, db, now).text).not.toContain('灣仔動物醫院')
+    const weight = answerLocal('豆豆體重', pet, db, now)
+    expect(weight.text).toContain('體重')
+    expect(weight.text).not.toContain('記一筆')
+  })
+
+  it('answers paraphrased ordinary questions without the generic fallback', () => {
+    const questions = [
+      '貓匿喺床底唔出',
+      '狗一聽到門鐘就狂叫',
+      '貓點解鍾意坐喺鍵盤',
+      '狗食得太快點算',
+      '貓下巴有黑點',
+      '狗休息都喘',
+      '貓幾耐剪一次甲',
+      '狗可唔可以食麵包',
+      '貓可唔可以咬黃金葛',
+      '狗可唔可以食榴槤',
+      '貓自己留一日得唔得',
+      '狗鼻哥成日乾',
+    ]
+    for (const question of questions) {
+      const reply = answerLocal(question, pet, db, now)
+      expect(reply.text, question).not.toContain('呢件事要按身體')
+      expect(reply.text, question).not.toContain('未有可以核實')
+      expect(reply.text.length, question).toBeGreaterThan(12)
+    }
+    expect(answerLocal('貓點解鍾意坐喺鍵盤', pet, db, now).text).toContain('鍵盤')
+    expect(answerLocal('狗食得太快點算', pet, db, now).text).toContain('慢食')
+    expect(answerLocal('貓下巴有黑點', pet, db, now).text).toContain('下巴')
+  })
+
+  it('answers a homing question without the daily-care paragraph', () => {
+    const reply = answerLocal('貓會唔會認路返屋企', pet, db, now)
+    expect(reply.text).toContain('認')
+    expect(reply.text).toContain(pet.name)
+    expect(reply.text).not.toContain('呢條我可以從日常照顧講')
+    expect(reply.text).not.toContain('而家答唔到')
+    expect(reply.text).not.toContain('你可以再講想知邊一部分')
   })
 })
 
@@ -157,6 +336,9 @@ describe('gemini prompt', () => {
     expect(prompt).toContain('禁止編造')
     expect(prompt).toContain('日常照顧')
     expect(prompt).toContain('具體有用')
+    expect(prompt).toContain('第一句直接答')
+    expect(prompt).toContain('灣仔動物醫院')
+    expect(prompt).toContain('唔好估主人想做咩')
     expect(prompt).toContain('最新一問')
     expect(prompt).toContain('唔好照抄')
     expect(prompt).toContain('Clopidogrel')

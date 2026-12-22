@@ -118,11 +118,19 @@ describe('connectOwner', () => {
 describe('visitors without a trial code', () => {
   afterEach(() => { vi.unstubAllGlobals() })
 
-  it('does not send shared feedback when nobody has entered a code', async () => {
+  it('sends feedback for a new device without a trial code or pet records', async () => {
     installStorage()
-    const fetcher = vi.fn(async () => json(200, {}))
-    await expect(submitFeedback('某個掣難撳', fetcher as unknown as typeof fetch)).resolves.toBe(false)
-    expect(fetcher).not.toHaveBeenCalled()
+    const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).includes('accounts:signUp')) return json(200, { idToken: 'tok', refreshToken: 'ref', localId: 'deviceABC123', expiresIn: '3600' })
+      if (String(url).includes('/feedback')) return json(200, { init })
+      return json(500, {})
+    })
+    await expect(submitFeedback('某個掣難撳', fetcher as unknown as typeof fetch)).resolves.toBe(true)
+    const feedback = fetcher.mock.calls.find(([url]) => String(url).includes('/feedback'))
+    const body = JSON.parse(String((feedback?.[1] as RequestInit).body)) as { fields: Record<string, { stringValue?: string }> }
+    expect(body.fields.seatId.stringValue).toBe('deviceABC123')
+    expect(body.fields.label.stringValue).toContain('裝置')
+    expect(JSON.stringify(body)).not.toMatch(/photo|便便|病歷|question/)
   })
 
   it('still queues a privacy request without attaching it to a trial code', async () => {

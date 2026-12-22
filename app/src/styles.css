@@ -483,6 +483,9 @@ textarea { min-height: 96px; resize: vertical; }
   line-height: 1.2;
 }
 .nav button svg { width: 22px; height: 22px; }
+.grecaptcha-badge {
+  bottom: calc(72px + env(safe-area-inset-bottom)) !important;
+}
 .nav button.active {
   color: var(--accent);
   font-weight: 700;
@@ -558,6 +561,32 @@ textarea { min-height: 96px; resize: vertical; }
 }
 .segments button.on { color: var(--accent); border-bottom-color: var(--header); }
 
+.assistant { padding-bottom: 8px; }
+.assistant-hero {
+  background: #fffdf8;
+  border: 1px solid #f0e4d0;
+  border-radius: 18px;
+  padding: 16px;
+}
+.assistant-hero h2 { font-size: 22px; }
+.assistant-hero p { margin-top: 8px; color: var(--muted); font-size: 15px; }
+.assistant-tools { display: flex; gap: 8px; margin-top: 12px; }
+.assistant-tools .btn { flex: 1; min-height: 44px; padding-inline: 10px; }
+.assistant-label { margin: 14px 2px 0; color: var(--muted); font-size: 13px; font-weight: 650; }
+.assistant-log { margin-top: 8px; padding-bottom: 8px; }
+.assistant-compose {
+  position: sticky;
+  bottom: calc(76px + env(safe-area-inset-bottom));
+  z-index: 3;
+  margin-top: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 12px;
+  display: grid;
+  gap: 10px;
+}
+.assistant-compose textarea { min-height: 56px; }
 .bubble { border-radius: 20px; padding: 12px 14px; margin-top: 10px; white-space: pre-wrap; }
 .bubble.user { background: var(--primary-soft); margin-left: 36px; border-bottom-right-radius: 6px; }
 .bubble.assistant { background: var(--surface); border: 1px solid var(--line); margin-right: 20px; border-bottom-left-radius: 6px; }
@@ -576,6 +605,13 @@ textarea { min-height: 96px; resize: vertical; }
   font-weight: 600;
 }
 .chips button.chip-on, .chips button:active { background: var(--primary); color: var(--ink-on-primary); border-color: var(--primary); }
+.assistant-chips {
+  margin-top: 8px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.assistant-chips button { flex: none; }
 
 .med-edit { border-top: 1px solid var(--line); padding-top: 12px; }
 .wall { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }

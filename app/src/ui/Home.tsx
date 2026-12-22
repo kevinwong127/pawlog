@@ -232,14 +232,10 @@ function OwnPet({ pet, photo }: { pet: Pet; photo: string }) {
       return
     }
     const ai = loadAi(localStorage)
-    if (!ai) {
-      setNote(cartoonNote(null))
-      return
-    }
     let cancelled = false
     setBusy(true)
     setNote('畫緊你嘅毛孩…')
-    void drawPetCartoons(ai.apiKey, photo, pet.species)
+    void drawPetCartoons(ai?.apiKey ?? '', photo, pet.species)
       .then(async (drawn) => {
         const hero = await shrinkCartoon(drawn.hero ?? '')
         const scenes = []
