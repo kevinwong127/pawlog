@@ -41,10 +41,11 @@ export function Assistant({ initialQuestion = '' }: { initialQuestion?: string }
   const pet = active
   const messages = chatThread(db, pet.id)
   const suggestions = [
+    '灣仔有寵物醫院嗎？',
     `${active.name} 食緊咩藥？要注意咩？`,
     '近幾日呼吸率點？',
-    '今個月便便幾多次',
-    '狗嘅心臟病有幾多種？',
+    active.species === 'cat' ? '貓可以食西瓜嗎' : '狗可以食西瓜嗎',
+    '新屋企點樣幫佢適應',
     '佢而家張口呼吸，叫唔醒',
   ]
 
@@ -178,13 +179,16 @@ export function Assistant({ initialQuestion = '' }: { initialQuestion?: string }
   }
 
   return (
-    <div data-testid="assistant">
-      <section className="card">
+    <div className="assistant" data-testid="assistant">
+      <section className="assistant-hero">
         <div className="pet-head">
-          <h2>助手 · {active.name}</h2>
+          <div>
+            <p className="mast-kicker">助手</p>
+            <h2>{active.name} 嘅照顧助手</h2>
+          </div>
           {messages.length > 0 && !confirmClear ? <button className="btn quiet" type="button" data-testid="clear-chat" onClick={() => setConfirmClear(true)}>清除對話</button> : null}
         </div>
-        <p className="muted">日常照顧都可以問。問紀錄就跟檔案，唔會估數字，亦唔會取代獸醫。離開呢頁都會記得頭先講過嘅嘢。</p>
+        <p>照顧、飲食、行為同附近醫院都可以問。紀錄跟檔案，我唔會取代獸醫。</p>
         {confirmClear ? (
           <div className="row" style={{ marginTop: 8 }}>
             <p className="muted">只清除呢隻毛孩嘅對話，藥物同紀錄會留低。</p>
@@ -193,7 +197,7 @@ export function Assistant({ initialQuestion = '' }: { initialQuestion?: string }
           </div>
         ) : null}
       </section>
-      <div className="row" style={{ marginTop: 12 }}>
+      <div className="assistant-tools">
         <button className="btn secondary" type="button" onClick={() => fileRef.current?.click()}>影相</button>
         <button className="btn secondary" type="button" onClick={listen}>講嘢</button>
         <button className="btn secondary" type="button" onClick={() => setGuide((step) => step ? 0 : 1)}>引導問診</button>
@@ -219,10 +223,11 @@ export function Assistant({ initialQuestion = '' }: { initialQuestion?: string }
           </div>
         </section>
       ) : null}
-      <div className="chips" style={{ marginTop: 12 }}>
+      <p className="assistant-label">可以咁問</p>
+      <div className="chips assistant-chips">
         {suggestions.map((item) => <button key={item} type="button" onClick={() => send(item)}>{item}</button>)}
       </div>
-      <div data-testid="assistant-log">
+      <div className="assistant-log" data-testid="assistant-log">
         {messages.map((message) => (
           <article key={message.id} className={`bubble ${message.role} ${message.emergency ? 'emergency' : ''}`}>
             {message.text}
@@ -247,9 +252,9 @@ export function Assistant({ initialQuestion = '' }: { initialQuestion?: string }
           </article>
         ))}
       </div>
-      <form className="card stack" onSubmit={(event) => { event.preventDefault(); send(text) }}>
+      <form className="assistant-compose" onSubmit={(event) => { event.preventDefault(); send(text) }}>
         <label>問 {active.name}
-          <textarea data-testid="assistant-input" value={text} onChange={(event) => setText(event.target.value)} placeholder="例如：今個月便便幾多次" />
+          <textarea data-testid="assistant-input" value={text} onChange={(event) => setText(event.target.value)} placeholder="例如：灣仔有寵物醫院嗎？" />
         </label>
         <button className="btn" data-testid="assistant-send" type="submit" disabled={busy}>{busy ? '諗緊…' : '送出'}</button>
       </form>

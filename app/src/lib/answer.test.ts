@@ -160,6 +160,15 @@ describe('pet care questions', () => {
     expect(reply.text).not.toContain('未有足夠把握')
     expect(reply.text).not.toContain('Gemini')
   })
+
+  it('answers a homing question without the daily-care paragraph', () => {
+    const reply = answerLocal('貓會唔會認路返屋企', pet, db, now)
+    expect(reply.text).toContain('認')
+    expect(reply.text).toContain(pet.name)
+    expect(reply.text).not.toContain('呢條我可以從日常照顧講')
+    expect(reply.text).not.toContain('而家答唔到')
+    expect(reply.text).not.toContain('你可以再講想知邊一部分')
+  })
 })
 
 describe('medication states', () => {
