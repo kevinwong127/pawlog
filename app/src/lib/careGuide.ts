@@ -184,16 +184,7 @@ export function guideForQuestion(question: string, pet: Pet) {
   return null
 }
 
-/** Useful companion reply when the question is about the pet but not a prepared topic. */
-export function openPetAnswer(question: string, pet: Pet) {
-  const kind = kindLabel(pet)
-  return [
-    `${pet.name} 呢條我可以從日常照顧講，唔使等檔案有紀錄先答。`,
-    `你問：「${question}」`,
-    `可以咁做：先睇 ${pet.name} 嘅精神、食慾、飲水、便便同活動，同佢平時比。新安排一次改一樣，觀察一兩日。唔好自己改處方藥，亦唔好用人用藥。`,
-    `${kind}嘅個別差好遠。你補充係食、行、定係唔舒服，我可以講得更貼 ${pet.name}。`,
-    fileAside(pet),
-    '呼吸困難、叫唔醒、抽搐、完全唔食或者大量出血，就唔好再等，直接去獸醫。',
-    CLOSER,
-  ].filter(Boolean).join('\n')
+/** Shown when an open pet question cannot be answered yet. It must not pretend a care template answered it. */
+export function unansweredNow() {
+  return '呢條問題而家答唔到，請一陣再試。'
 }
