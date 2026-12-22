@@ -212,6 +212,14 @@ export function answerLocal(question: string, pet: Pet, db: PawDB, now = new Dat
   }
 
   const intent = classifyIntent(question)
+  const guidedEarly = guideForQuestion(question.trim(), pet)
+  const asksFile = /食緊|咩藥|藥物|呼吸率|呼吸點|體重|磅/.test(question) && !/幾多種|幾多類|幾多款/.test(question)
+  if (asksFile && intent?.intent !== 'query' && !/\d/.test(question) && !/記低|記一筆|幫我記/.test(question)) {
+    return { text: careText(db, pet, question.trim(), now), emergency: false, kind: 'care' }
+  }
+  if (intent?.intent === 'record' && guidedEarly && !/\d/.test(question) && !/記低|記一筆|幫我記/.test(question)) {
+    return { text: guidedEarly, emergency: false, kind: 'knowledge', preferLocal: true }
+  }
   if (intent?.intent === 'query') {
     return { text: queryText(db, pet, intent.query.about, intent.query.period, now), emergency: false, kind: 'query' }
   }
@@ -240,7 +248,6 @@ export function answerLocal(question: string, pet: Pet, db: PawDB, now = new Dat
     return { text: catHeartKnowledge(pet), emergency: false, kind: 'knowledge', preferLocal: true }
   }
   const guided = guideForQuestion(question.trim(), pet)
-  const asksFile = /食緊|咩藥|藥物|呼吸率|呼吸點|體重|磅/.test(question) && !/幾多種|幾多類|幾多款/.test(question)
   if (asksFile && !guided) return { text: careText(db, pet, question.trim(), now), emergency: false, kind: 'care' }
   if (guided) return { text: guided, emergency: false, kind: 'knowledge', preferLocal: true }
   if (asksFile) return { text: careText(db, pet, question.trim(), now), emergency: false, kind: 'care' }

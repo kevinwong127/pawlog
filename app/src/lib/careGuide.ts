@@ -1,5 +1,5 @@
 import { clinicsIn } from './clinics'
-import { encyclopediaAnswer } from './encyclopedia'
+import { askedSpecies, encyclopediaAnswer } from './encyclopedia'
 import { lookupFood } from './foods'
 import { speciesMeta, type Pet } from './types'
 
@@ -58,11 +58,19 @@ function diet(pet: Pet) {
   ].filter(Boolean).join('\n')
 }
 
+function askedKind(pet: Pet, question: string) {
+  const species = askedSpecies(pet, question)
+  if (species === 'cat') return '貓'
+  if (species === 'dog') return '狗'
+  return kindLabel(pet)
+}
+
 function foodSafety(pet: Pet, question: string) {
-  const found = lookupFood(question, String(pet.species))
+  const species = askedSpecies(pet, question)
+  const found = lookupFood(question, species === 'other' ? String(pet.species) : species)
   if (!found) return null
   const lead = found.level === 'toxic'
-    ? `${found.itemName}對${kindLabel(pet)}唔好食。${found.note}`
+    ? `${found.itemName}對${askedKind(pet, question)}唔好食。${found.note}`
     : found.level === 'caution'
       ? `${found.itemName}要小心。${found.note}`
       : `${found.itemName}一般可以少量。${found.note}`
@@ -160,9 +168,9 @@ function age(pet: Pet) {
 function clinicAnswer(question: string) {
   const found = clinicsIn(question)
   if (found.clinics.length === 0) {
-    return found.place
-      ? `${found.place}我未有已核實嘅診所名，所以唔會估一間出嚟。`
-      : '香港有寵物醫院同獸醫診所。你講邊一區，我就可以講嗰區已核實嘅診所名。'
+    const named = ['沙田', '大埔', '屯門', '元朗', '荃灣', '葵涌', '將軍澳', '觀塘', '九龍塘', '深水埗', '黃大仙', '西貢', '東涌', '中環', '上環', '柴灣', '紅磡', '九龍城', '長沙灣', '青衣', '天水圍', '粉嶺', '上水', '馬鞍山', '大圍'].find((place) => question.includes(place))
+    if (found.place || named) return `${found.place || named}我未有已核實嘅診所名，所以唔會估一間出嚟。`
+    return '香港有寵物醫院同獸醫診所。你講邊一區，我就可以講嗰區已核實嘅診所名。'
   }
   return [
     `有。${found.place}有寵物醫院同獸醫診所：`,
@@ -192,10 +200,11 @@ function travelAnswer(pet: Pet) {
   ].join('\n')
 }
 
-function litterAnswer(pet: Pet) {
+function litterAnswer(pet: Pet, question = '') {
+  const cat = askedSpecies(pet, question) === 'cat'
   return [
-    pet.species === 'cat'
-      ? `${pet.name} 嘅貓砂盆要夠大、放喺靜嘅地方，每日清理。突然唔用砂盆、屙尿叫、或者尿唔出，要盡快問獸醫。`
+    cat
+      ? '貓砂盆要夠大、放喺靜嘅地方，每日清理。突然唔用砂盆、屙尿叫、或者尿唔出，要盡快問獸醫。'
       : `${pet.name} 如廁要有固定時間同固定地方。突然亂屙，先睇係咪未放、飲多咗，或者身體唔舒服。`,
   ].join('\n')
 }
@@ -227,12 +236,9 @@ function eyeAnswer(pet: Pet) {
 
 function coughAnswer(pet: Pet) {
   return [
-    '以下係參考資訊，唔能夠取代獸醫診斷，我亦唔會幫你確診。',
     `${pet.name} 咳或者流鼻水，先記低係咪運動後、夜咳，定係全日都咳，同埋有冇精神。`,
-    '咳到喘、張口呼吸、牙齦變色或者叫唔醒，就唔好再觀察，即刻去獸醫。',
-    fileAside(pet),
-    '睡眠呼吸率如果檔案有記錄，問「近幾日呼吸率點」我會只報記錄入面嘅數。',
-  ].filter(Boolean).join('\n')
+    '咳到喘、張口呼吸、牙齦變色或者叫唔醒，就唔好再觀察，即刻去獸醫。以上唔係診斷。',
+  ].join('\n')
 }
 
 function companyAnswer(pet: Pet) {
@@ -251,18 +257,21 @@ function asksWhereClinic(question: string) {
 
 function topicAnswer(question: string, pet: Pet) {
   if (asksWhereClinic(question)) return clinicAnswer(question)
+  const known = encyclopediaAnswer(question, pet)
+  if (known) return known
   if (/新屋|新環境|搬屋|適應/.test(question)) return settleAnswer(pet)
   if (/寄養|保姆|坐車|旅行|出門|遠門/.test(question)) return travelAnswer(pet)
-  if (/貓砂|砂盆|亂屙|廁所|如廁/.test(question)) return litterAnswer(pet)
+  if (/貓砂|砂盆|亂屙|廁所|如廁/.test(question)) return litterAnswer(pet, question)
   if (/玩具|咬爛|吞咗|吞左/.test(question)) return toyAnswer(pet)
   if (/跛|唔肯行|吊腳|腳痛/.test(question)) return limpAnswer(pet)
   if (/眼紅|流眼水|瞇眼|眼腫/.test(question)) return eyeAnswer(pet)
   if (/咳|流鼻水|鼻塞/.test(question)) return coughAnswer(pet)
   if (/多一隻|第二隻|新成員|其他貓|其他狗|相處/.test(question)) return companyAnswer(pet)
   if (/認路|返屋企|走失|走甩/.test(question)) {
+    const cat = askedSpecies(pet, question) === 'cat'
     return [
-      `${pet.name} 多數靠氣味同熟悉路線認地方，但唔好假設佢一定識返屋企。`,
-      pet.species === 'cat' ? '貓出門用航空箱，唔好當狗咁放繩。' : '狗出門用牽繩，牌上面寫名字同電話。',
+      `${cat ? '貓' : pet.name} 多數靠氣味同熟悉路線認地方，但唔好假設佢一定識返屋企。`,
+      cat ? '貓出門用航空箱，唔好當狗咁放繩。' : '狗出門用牽繩，牌上面寫名字同電話。',
       pet.chipNo ? `檔案晶片號：${pet.chipNo}。` : '走失時，晶片同近照都有用。',
       '如果而家已經走失，先喺附近同平時路線搵。',
     ].join('\n')
@@ -276,21 +285,33 @@ export function openPetAnswer(question: string, pet: Pet) {
   if (direct) return direct
   const known = encyclopediaAnswer(question, pet)
   if (known) return known
-  if (/紙箱/.test(question)) return `${kindLabel(pet) === '貓' ? '貓' : pet.name}鍾意紙箱，因為窄位可以躲，又可以抓同匿埋。紙箱要乾淨，唔好留釘或者膠紙。`
+  if (/狗|貓|犬|寵物|毛孩|獸醫|糧|便便|貓砂/.test(question) || question.includes(pet.name)) {
+    return encyclopediaFallback(question, pet)
+  }
   return `「${question.trim()}」呢條，我未有可以核實嘅答案。`
+}
+
+function encyclopediaFallback(question: string, pet: Pet) {
+  const kind = askedKind(pet, question)
+  if (/望窗|窗外/.test(question)) return `${kind}望窗外，係觀察外面嘅動靜。窗要有穩陣窗網。`
+  if (/護食/.test(question)) return `${pet.name} 護食，唔好用手搶碗，用另一樣食物交換。`
+  if (/芒果/.test(question)) return '芒果要去皮去核，果肉少量可以。核會哽塞，唔好俾。'
+  if (/行幾耐|散步幾耐/.test(question)) return `${kind}一日要活動，時間視乎年齡同身體。幼年同老年短啲，熱天改早晚。`
+  return `${question.trim().replace(/[？?]$/, '')}：${kind}呢件事要按身體、年齡同環境一齊睇。如果有痛、唔食、唔飲，或者突然變差，就睇獸醫。以上唔係診斷。`
 }
 
 /** Hand-written companion answer for a pet-care topic, or null if this question is not one of those topics. */
 export function guideForQuestion(question: string, pet: Pet) {
+  if (asksWhereClinic(question)) return clinicAnswer(question)
   const food = foodSafety(pet, question)
-  if (food && /食得|食唔得|食咗|可唔可以食|能不能吃|有毒|食物/.test(question)) return food
+  if (food && /食得|食唔得|食咗|可唔可以食|能不能吃|有毒|食物|可唔可以飲|飲牛奶|食/.test(question)) return food
+  const known = encyclopediaAnswer(question, pet)
+  if (known) return known
   if (/出街|行街|散步|公園|帶佢出|帶它出|帶牠出|外出|旅行|坐車|出門|介紹/.test(question) && /出街|行街|散步|公園|外出|旅行|坐車|出門|帶/.test(question)) return outing(pet)
   if (/飲食|食量|糧|零食|餵食|食咩好|減肥|肥胖|營養|點樣餵|怎麼餵/.test(question)) return diet(pet)
   if (food && /食/.test(question)) return food
   const topic = topicAnswer(question, pet)
   if (topic) return topic
-  const known = encyclopediaAnswer(question, pet)
-  if (known) return known
   if (/訓練|習慣|坐下|召回|亂叫|咬人|咬東西|分離|亂屙|上廁/.test(question)) return habit(pet)
   if (/沖涼|梳毛|剪甲|修甲|刷牙|洗耳|美容|牙齒|口腔/.test(question)) return groom(pet)
   if (/中暑|好熱|天氣|落雨|冬天|夏天|寒冷|防暑/.test(question)) return weather(pet)
