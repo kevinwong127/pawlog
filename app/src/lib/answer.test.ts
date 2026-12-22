@@ -165,12 +165,29 @@ describe('pet care questions', () => {
     expect(reply.text).not.toContain('Gemini')
   })
 
+  it('answers why a dog circles, without daily care or a missing-answer line', () => {
+    const reply = answerLocal('狗點解會轉圈', pet, db, now)
+    expect(reply.text).toContain('轉圈')
+    expect(reply.text).toContain('追自己條尾')
+    expect(reply.text).not.toContain('未有可以核實')
+    expect(reply.text).not.toContain('固定作息')
+    expect(reply.text).not.toContain('呢條我可以從日常照顧講')
+  })
+
+  it('answers kneading and Hong Kong transport questions directly', () => {
+    const knead = answerLocal('貓點解會踩奶', pet, db, now)
+    expect(knead.text).toContain('踩奶')
+    expect(knead.text).not.toContain('未有可以核實')
+    const mtr = answerLocal('港鐵可唔可以帶狗', pet, db, now)
+    expect(mtr.text).toContain('港鐵')
+    expect(mtr.text).toContain('導盲犬')
+    expect(mtr.text).not.toContain('未有可以核實')
+  })
+
   it('does not replace an unmatched ordinary question with daily care', () => {
     const reply = answerLocal('狗點解會轉圈', pet, db, now)
-    expect(reply.text).toContain('狗點解會轉圈')
     expect(reply.text).not.toContain('固定作息')
     expect(reply.text).not.toContain('出門用牽繩')
-    expect(reply.text).not.toContain('多數同')
     expect(reply.text).not.toContain('呢條我可以從日常照顧講')
     expect(reply.text).not.toContain('精神、食慾、飲水、便便同活動')
   })

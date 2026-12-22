@@ -1,4 +1,5 @@
 import { clinicsIn } from './clinics'
+import { encyclopediaAnswer } from './encyclopedia'
 import { lookupFood } from './foods'
 import { speciesMeta, type Pet } from './types'
 
@@ -273,6 +274,8 @@ function topicAnswer(question: string, pet: Pet) {
 export function openPetAnswer(question: string, pet: Pet) {
   const direct = topicAnswer(question, pet) ?? guideForQuestion(question, pet)
   if (direct) return direct
+  const known = encyclopediaAnswer(question, pet)
+  if (known) return known
   if (/紙箱/.test(question)) return `${kindLabel(pet) === '貓' ? '貓' : pet.name}鍾意紙箱，因為窄位可以躲，又可以抓同匿埋。紙箱要乾淨，唔好留釘或者膠紙。`
   return `「${question.trim()}」呢條，我未有可以核實嘅答案。`
 }
@@ -286,6 +289,8 @@ export function guideForQuestion(question: string, pet: Pet) {
   if (food && /食/.test(question)) return food
   const topic = topicAnswer(question, pet)
   if (topic) return topic
+  const known = encyclopediaAnswer(question, pet)
+  if (known) return known
   if (/訓練|習慣|坐下|召回|亂叫|咬人|咬東西|分離|亂屙|上廁/.test(question)) return habit(pet)
   if (/沖涼|梳毛|剪甲|修甲|刷牙|洗耳|美容|牙齒|口腔/.test(question)) return groom(pet)
   if (/中暑|好熱|天氣|落雨|冬天|夏天|寒冷|防暑/.test(question)) return weather(pet)
