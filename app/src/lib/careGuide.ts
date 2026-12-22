@@ -166,6 +166,13 @@ function age(pet: Pet) {
 }
 
 function clinicAnswer(question: string) {
+  if (/通宵/.test(question)) {
+    const found = clinicsIn(question)
+    const place = found.place || '呢區'
+    return found.clinics.length
+      ? `${place}有已核實嘅寵物醫院同獸醫診所，但我未核實邊間通宵，所以唔會估營業時間。急症就去 24 小時獸醫，並先打電話確認。`
+      : '我未核實邊間獸醫通宵，所以唔會估營業時間。你講邊一區，我可以講嗰區已核實嘅診所名。'
+  }
   const found = clinicsIn(question)
   if (found.clinics.length === 0) {
     const named = ['沙田', '大埔', '屯門', '元朗', '荃灣', '葵涌', '將軍澳', '觀塘', '九龍塘', '深水埗', '黃大仙', '西貢', '東涌', '中環', '上環', '柴灣', '紅磡', '九龍城', '長沙灣', '青衣', '天水圍', '粉嶺', '上水', '馬鞍山', '大圍'].find((place) => question.includes(place))
@@ -285,26 +292,14 @@ export function openPetAnswer(question: string, pet: Pet) {
   if (direct) return direct
   const known = encyclopediaAnswer(question, pet)
   if (known) return known
-  if (/狗|貓|犬|寵物|毛孩|獸醫|糧|便便|貓砂/.test(question) || question.includes(pet.name)) {
-    return encyclopediaFallback(question, pet)
-  }
-  return `「${question.trim()}」呢條，我未有可以核實嘅答案。`
-}
-
-function encyclopediaFallback(question: string, pet: Pet) {
-  const kind = askedKind(pet, question)
-  if (/望窗|窗外/.test(question)) return `${kind}望窗外，係觀察外面嘅動靜。窗要有穩陣窗網。`
-  if (/護食/.test(question)) return `${pet.name} 護食，唔好用手搶碗，用另一樣食物交換。`
-  if (/芒果/.test(question)) return '芒果要去皮去核，果肉少量可以。核會哽塞，唔好俾。'
-  if (/行幾耐|散步幾耐/.test(question)) return `${kind}一日要活動，時間視乎年齡同身體。幼年同老年短啲，熱天改早晚。`
-  return `${question.trim().replace(/[？?]$/, '')}：${kind}呢件事要按身體、年齡同環境一齊睇。如果有痛、唔食、唔飲，或者突然變差，就睇獸醫。以上唔係診斷。`
+  return encyclopediaAnswer(question, pet) ?? `「${question.trim()}」呢條，我未有可以核實嘅答案。`
 }
 
 /** Hand-written companion answer for a pet-care topic, or null if this question is not one of those topics. */
 export function guideForQuestion(question: string, pet: Pet) {
   if (asksWhereClinic(question)) return clinicAnswer(question)
   const food = foodSafety(pet, question)
-  if (food && /食得|食唔得|食咗|可唔可以食|能不能吃|有毒|食物|可唔可以飲|飲牛奶|食/.test(question)) return food
+  if (food && /食得|食唔得|食咗|可唔可以食|能不能吃|有毒|食物|可唔可以飲|飲牛奶|食|咬|飲/.test(question)) return food
   const known = encyclopediaAnswer(question, pet)
   if (known) return known
   if (/出街|行街|散步|公園|帶佢出|帶它出|帶牠出|外出|旅行|坐車|出門|介紹/.test(question) && /出街|行街|散步|公園|外出|旅行|坐車|出門|帶/.test(question)) return outing(pet)

@@ -23,7 +23,7 @@ const RECORD_RULES: { re: RegExp; type: string }[] = [
 
 const KNOWLEDGE_RE = /幾多種|幾多類|幾多款|幾多樣|有幾多|係咩|咩嚟|什麼|是什麼/
 const COUNT_RE = /幾多次|幾多日|平均|總共|統計|幾多錢/
-const QUESTION_RE = /點算|點解|正常嗎|有冇事|使唔使|會唔會|怎麼辦|點樣|用咩|緊唔緊要|係咪|咩事|點|幾多|幾耐|係咩|咩嚟|什麼|是什麼|嗎|可唔可以|唔肯|唔食|唔飲|好臭|眼屎|有血|頻密|流血/
+const QUESTION_RE = /點算|點解|正常嗎|有冇事|使唔使|會唔會|怎麼辦|點樣|用咩|緊唔緊要|係咪|咩事|點|幾多|幾耐|係咩|咩嚟|什麼|是什麼|嗎|可唔可以|唔肯|唔食|唔飲|好臭|眼屎|有血|頻密|流血|得唔得|夠唔夠|血便|白色便/
 
 export function expenseCategory(text: string) {
   if (/糧|食|罐頭|零食|飼料/.test(text)) return '糧食'

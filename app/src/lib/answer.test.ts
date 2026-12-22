@@ -274,6 +274,32 @@ describe('pet care questions', () => {
     expect(weight.text).not.toContain('記一筆')
   })
 
+  it('answers paraphrased ordinary questions without the generic fallback', () => {
+    const questions = [
+      '貓匿喺床底唔出',
+      '狗一聽到門鐘就狂叫',
+      '貓點解鍾意坐喺鍵盤',
+      '狗食得太快點算',
+      '貓下巴有黑點',
+      '狗休息都喘',
+      '貓幾耐剪一次甲',
+      '狗可唔可以食麵包',
+      '貓可唔可以咬黃金葛',
+      '狗可唔可以食榴槤',
+      '貓自己留一日得唔得',
+      '狗鼻哥成日乾',
+    ]
+    for (const question of questions) {
+      const reply = answerLocal(question, pet, db, now)
+      expect(reply.text, question).not.toContain('呢件事要按身體')
+      expect(reply.text, question).not.toContain('未有可以核實')
+      expect(reply.text.length, question).toBeGreaterThan(12)
+    }
+    expect(answerLocal('貓點解鍾意坐喺鍵盤', pet, db, now).text).toContain('鍵盤')
+    expect(answerLocal('狗食得太快點算', pet, db, now).text).toContain('慢食')
+    expect(answerLocal('貓下巴有黑點', pet, db, now).text).toContain('下巴')
+  })
+
   it('answers a homing question without the daily-care paragraph', () => {
     const reply = answerLocal('貓會唔會認路返屋企', pet, db, now)
     expect(reply.text).toContain('認')
