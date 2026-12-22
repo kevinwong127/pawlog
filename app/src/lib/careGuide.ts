@@ -242,19 +242,14 @@ function companyAnswer(pet: Pet) {
   ].join('\n')
 }
 
-function homeAnswer(pet: Pet) {
-  const kind = kindLabel(pet)
-  return [
-    pet.species === 'cat'
-      ? '貓要有高位、抓板、乾淨貓砂同可以躲嘅地方。每日短時間玩同梳毛，比一次過長時間更好。'
-      : pet.species === 'dog'
-        ? '狗要有固定作息：食、行、玩、瞓。出門用牽繩，返嚟檢查腳同毛。'
-        : `${kind}要有穩定溫度、藏身位、清水同適合嘅糧食。`,
-  ].join('\n')
+function asksWhereClinic(question: string) {
+  if (!/醫院|診所|獸醫/.test(question)) return false
+  return /有冇|有無|有嗎|有無|邊度|邊間|附近|喺邊|邊區|地址|邊有/.test(question)
+    || /灣仔|銅鑼灣|跑馬地|大坑|北角|筲箕灣|尖沙咀|旺角/.test(question)
 }
 
 function topicAnswer(question: string, pet: Pet) {
-  if (/醫院|診所|獸醫/.test(question)) return clinicAnswer(question)
+  if (asksWhereClinic(question)) return clinicAnswer(question)
   if (/新屋|新環境|搬屋|適應/.test(question)) return settleAnswer(pet)
   if (/寄養|保姆|坐車|旅行|出門|遠門/.test(question)) return travelAnswer(pet)
   if (/貓砂|砂盆|亂屙|廁所|如廁/.test(question)) return litterAnswer(pet)
@@ -275,17 +270,11 @@ function topicAnswer(question: string, pet: Pet) {
 }
 
 /** A practical answer for an open pet question, using this pet and the earlier conversation. */
-export function openPetAnswer(question: string, pet: Pet, history: { role: string; text: string }[] = []) {
+export function openPetAnswer(question: string, pet: Pet) {
   const direct = topicAnswer(question, pet) ?? guideForQuestion(question, pet)
   if (direct) return direct
-  const prior = [...history].reverse().find((turn) => turn.role === 'user')?.text ?? ''
-  if (question.trim().length <= 16 && prior) {
-    const continued = topicAnswer(`${prior} ${question}`, pet)
-    if (continued) return `頭先問過「${prior}」。而家只答「${question.trim()}」。\n${continued}`
-  }
   if (/紙箱/.test(question)) return `${kindLabel(pet) === '貓' ? '貓' : pet.name}鍾意紙箱，因為窄位可以躲，又可以抓同匿埋。紙箱要乾淨，唔好留釘或者膠紙。`
-  if (/點解|為什麼|為何/.test(question)) return `${question.trim().replace(/[？?]$/, '')}，多數同${pet.name}嘅習慣同而家環境有關。`
-  return homeAnswer(pet)
+  return `「${question.trim()}」呢條，我未有可以核實嘅答案。`
 }
 
 /** Hand-written companion answer for a pet-care topic, or null if this question is not one of those topics. */

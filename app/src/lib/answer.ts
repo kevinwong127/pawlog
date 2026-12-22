@@ -153,7 +153,7 @@ function shortFollowUpText(question: string, pet: Pet, db: PawDB, now: Date, his
   else if (topic === '出街' && /玩具|波|毛巾|衫/.test(q)) {
     lines.push(`${pet.name} 出街可以帶一件熟悉嘅玩具或者毛巾，一次帶一樣就得。細件同會散嘅物件唔好帶，避免吞落肚。`)
   } else if (!/藥|食緊|呼吸|喘|體重|磅|便便|屙|屎/.test(q)) {
-    lines.push(openPetAnswer(q, pet, history))
+    lines.push(openPetAnswer(q, pet))
   }
   if (pet.conditions.length) lines.push(`${pet.name} 檔案有：${pet.conditions.join('、')}。`)
   if (pet.allergies) lines.push(`過敏：${pet.allergies}。`)
@@ -244,5 +244,5 @@ export function answerLocal(question: string, pet: Pet, db: PawDB, now = new Dat
   if (asksFile && !guided) return { text: careText(db, pet, question.trim(), now), emergency: false, kind: 'care' }
   if (guided) return { text: guided, emergency: false, kind: 'knowledge', preferLocal: true }
   if (asksFile) return { text: careText(db, pet, question.trim(), now), emergency: false, kind: 'care' }
-  return { text: openPetAnswer(question.trim(), pet, history), emergency: false, kind: 'knowledge' }
+  return { text: openPetAnswer(question.trim(), pet), emergency: false, kind: 'knowledge' }
 }

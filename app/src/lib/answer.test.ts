@@ -165,6 +165,22 @@ describe('pet care questions', () => {
     expect(reply.text).not.toContain('Gemini')
   })
 
+  it('does not replace an unmatched ordinary question with daily care', () => {
+    const reply = answerLocal('狗點解會轉圈', pet, db, now)
+    expect(reply.text).toContain('狗點解會轉圈')
+    expect(reply.text).not.toContain('固定作息')
+    expect(reply.text).not.toContain('出門用牽繩')
+    expect(reply.text).not.toContain('多數同')
+    expect(reply.text).not.toContain('呢條我可以從日常照顧講')
+    expect(reply.text).not.toContain('精神、食慾、飲水、便便同活動')
+  })
+
+  it('does not turn a medicine question that mentions a vet into a clinic list', () => {
+    const reply = answerLocal('獸醫叫我點餵藥', pet, db, now)
+    expect(reply.text).not.toContain('灣仔動物醫院')
+    expect(reply.text).not.toContain('有。灣仔有寵物醫院')
+  })
+
   it('answers a homing question without the daily-care paragraph', () => {
     const reply = answerLocal('貓會唔會認路返屋企', pet, db, now)
     expect(reply.text).toContain('認')
