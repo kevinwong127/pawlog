@@ -67,7 +67,7 @@ function repeatRequested(question: string) {
 export function isShortFollowUp(question: string) {
   const q = question.trim()
   if (/出街有什麼|心臟病有幾|食緊咩藥|今個月便便|近幾日呼吸/.test(q)) return false
-  return /^(咁|噉|然後|繼續|頭先|剛才|上面|要帶|使唔使|點解|再講|再問|多帶|帶唔帶|要唔要|帶水|要水)/.test(q) || q.length <= 12
+  return /^(咁|噉|然後|繼續|頭先|剛才|上面|要帶|使唔使|再講|再問|多帶|帶唔帶|要唔要|帶水|要水)/.test(q)
 }
 
 /**
