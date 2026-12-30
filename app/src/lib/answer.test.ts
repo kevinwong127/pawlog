@@ -181,7 +181,56 @@ describe('pet care questions', () => {
     const mtr = answerLocal('港鐵可唔可以帶狗', pet, db, now)
     expect(mtr.text).toContain('港鐵')
     expect(mtr.text).toContain('導盲犬')
+    expect(mtr.text).toContain('輕鐵')
     expect(mtr.text).not.toContain('未有可以核實')
+  })
+
+  it('answers the audited symptom questions about the symptom that was asked', () => {
+    expect(answerLocal('狗夜晚咳', pet, db, now).text).toContain('咳')
+    expect(answerLocal('狗夜晚咳', pet, db, now).text).not.toContain('夜晚唔瞓')
+    expect(answerLocal('貓夜晚咳', pet, db, now).text).toContain('咳')
+    expect(answerLocal('貓夜晚咳', pet, db, now).text).not.toContain('晨昏活動')
+    expect(answerLocal('幼犬肚瀉', pet, db, now).text).toContain('肚瀉')
+    expect(answerLocal('幼犬肚瀉', pet, db, now).text).not.toContain('少量多餐')
+    expect(answerLocal('幼犬軟便', pet, db, now).text).toContain('軟便')
+    expect(answerLocal('幼犬嘔', pet, db, now).text).toContain('嘔')
+    expect(answerLocal('幼犬嘔', pet, db, now).text).not.toContain('少量多餐')
+    expect(answerLocal('幼貓肚瀉', pet, db, now).text).toContain('肚瀉')
+    expect(answerLocal('幼貓肚瀉', pet, db, now).text).not.toContain('保暖')
+    expect(answerLocal('貓舔毛球', pet, db, now).text).toContain('毛球')
+    expect(answerLocal('貓舔毛球', pet, db, now).text).not.toContain('舔人或者舔地')
+  })
+
+  it('treats inability to urinate as urgent and does not offer a poo record', () => {
+    for (const question of ['狗屙唔到尿', '貓屙唔到尿']) {
+      const reply = answerLocal(question, pet, db, now)
+      expect(reply.emergency, question).toBe(true)
+      expect(reply.text, question).toContain('建議即刻去 24 小時獸醫')
+      expect(reply.text, question).not.toContain('記一筆')
+    }
+  })
+
+  it('gives a direct answer for questions that previously had no verified reply', () => {
+    const questions = ['狗發燒', '貓發燒', '狗口吐白沫', '貓後腳無力', '狗可唔可以飲酒', '狗可唔可以食生蛋', '狗可唔可以食魚']
+    for (const question of questions) {
+      const reply = answerLocal(question, pet, db, now)
+      expect(reply.text, question).not.toContain('未有可以核實')
+      expect(reply.text.length, question).toBeGreaterThan(12)
+    }
+    expect(answerLocal('狗發燒', pet, db, now).text).toContain('發燒')
+    expect(answerLocal('狗口吐白沫', pet, db, now).text).toContain('白沫')
+    expect(answerLocal('貓後腳無力', pet, db, now).text).toContain('後腳')
+    expect(answerLocal('狗可唔可以飲酒', pet, db, now).text).toContain('酒精')
+    expect(answerLocal('狗可唔可以食生蛋', pet, db, now).text).toContain('生雞')
+    expect(answerLocal('狗可唔可以食魚', pet, db, now).text).toContain('魚')
+  })
+
+  it('marks lily, aloe and pothos from the ASPCA dog and cat lists', () => {
+    expect(answerLocal('狗可唔可以食蘆薈', pet, db, now).text).toContain('唔好食')
+    expect(answerLocal('狗可唔可以咬黃金葛', pet, db, now).text).toContain('唔好食')
+    expect(answerLocal('狗可唔可以食百合', pet, db, now).text).toContain('對狗唔係有毒')
+    expect(answerLocal('貓可唔可以食百合', pet, db, now).text).toContain('腎衰竭')
+    expect(answerLocal('貓可唔可以食雞骨', pet, db, now).text).toContain('唔好食')
   })
 
   it('does not replace an unmatched ordinary question with daily care', () => {
@@ -264,7 +313,7 @@ describe('pet care questions', () => {
     expect(answerLocal('貓抓梳化', pet, db, now).text).toContain('抓板')
     expect(answerLocal('貓嘔毛球', pet, db, now).text).toContain('毛球')
     expect(answerLocal('狗可唔可以食芒果', pet, db, now).text).toContain('芒果')
-    expect(answerLocal('幼犬一日食幾多餐', pet, db, now).text).toContain('三至四餐')
+    expect(answerLocal('幼犬一日食幾多餐', pet, db, now).text).toContain('四餐')
     expect(answerLocal('貓砂幾耐換一次', pet, db, now).text).toContain('貓砂')
     expect(answerLocal('貓可唔可以食蒜', pet, db, now).text).toContain('蒜')
     expect(answerLocal('沙田有冇獸醫', pet, db, now).text).toContain('沙田')

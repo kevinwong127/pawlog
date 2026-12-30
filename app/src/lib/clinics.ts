@@ -7,7 +7,7 @@ export interface Clinic {
 
 export const CLINICS: Clinic[] = [
   { name: '灣仔動物醫院', place: '灣仔', address: '灣仔交加里7號永成大廈地下及地庫' },
-  { name: '皇后大道東獸醫診所', place: '灣仔', address: '灣仔日街2號地下' },
+  { name: '皇后大道東獸醫診所', place: '灣仔', address: '灣仔日街2號地舖' },
   { name: 'The Pet Vet', place: '灣仔', address: '灣仔盧押道5號1樓' },
   { name: '香港愛護動物協會', place: '灣仔', address: '灣仔運盛街5號' },
   { name: '動物王國醫院', place: '銅鑼灣', address: '銅鑼灣威菲路道25至27號佳景大廈2至3號舖' },

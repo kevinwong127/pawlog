@@ -72,6 +72,9 @@ export function classifyIntent(text: string): Intent {
   if (askingCount && about && !knowledge) return { intent: 'query', query: { about, period } }
   if (askingCount && !about) return { intent: 'question', question: input }
   if (/提醒|記住提我/.test(input)) return { intent: 'care', care: input }
+  if (/屙唔到尿|尿唔出|屙唔出尿|尿唔到|發燒|口吐白沫|後腳無力/.test(input)) {
+    return { intent: 'question', question: input }
+  }
   if (knowledge || KNOWLEDGE_RE.test(input) || QUESTION_RE.test(input) || /[？?]|食緊|要注意/.test(input)) {
     return { intent: 'question', question: input }
   }
