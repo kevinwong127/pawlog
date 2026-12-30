@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { answerLocal } from './answer'
+import { answerLocal, usesStoredAnswer } from './answer'
 import { createDodoDemo, createMimmyDemo } from './demo'
 import { buildSystemPrompt } from './gemini'
 import { punctuality, slotStateLabel, todaySlots } from './meds'
@@ -134,6 +134,16 @@ describe('pet care questions', () => {
     expect(reply.text).toContain('便便共 0 次')
     expect(reply.text).not.toContain('99')
     expect(reply.text).not.toContain('便便袋')
+  })
+
+  it('keeps this pet\'s records local and sends knowledge questions to the live answer path', () => {
+    expect(usesStoredAnswer(answerLocal('今個月便便幾多次', pet, db, now))).toBe(true)
+    expect(usesStoredAnswer(answerLocal('豆豆 食緊咩藥？要注意咩？', pet, db, now))).toBe(true)
+    expect(usesStoredAnswer(answerLocal('今個月使咗幾多', pet, db, now))).toBe(true)
+    expect(usesStoredAnswer(answerLocal('佢而家張口呼吸，叫唔醒', pet, db, now))).toBe(true)
+    expect(usesStoredAnswer(answerLocal('狗夜晚咳', pet, db, now))).toBe(false)
+    expect(usesStoredAnswer(answerLocal('狗可唔可以食蘆薈', pet, db, now))).toBe(false)
+    expect(usesStoredAnswer(answerLocal('灣仔有寵物醫院嗎？', pet, db, now))).toBe(false)
   })
 
   it('answers a hospital question about what was asked', () => {

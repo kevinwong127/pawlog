@@ -20,11 +20,15 @@ export function buildSystemPrompt(pet: Pet, db: PawDB, question: string, now = n
   const meds = doseGroups(pet.meds)
     .map((group) => `${group.label} ${group.time} ${group.meds.map((med) => `${med.name}${med.dose ? ` ${med.dose}` : ''}`).join('＋')}`)
     .join('；')
-  const knowledge = isKnowledgeQuestion(question)
+  const asksRecord = /便便|屙|屎|尿尿|呼吸率|呼吸點|體重|磅|開支|使咗|幾多次|食緊|咩藥|藥物/.test(question)
+  const knowledge = isKnowledgeQuestion(question) || !asksRecord
   const lines = [
     SAFETY_RULES,
     '最新一問先答。跟進只答呢一問，用上文明白講緊咩，唔好把上一則答案再貼一次，除非用家叫你重複。',
     '藥物、呼吸、體重、便便、開支嘅數字只可以引用檔案。上文講過但檔案冇嘅數，唔好照抄。',
+    '用而家可以查到嘅可靠公開資料回答。答用家問嘅嘢，用香港廣東話、繁體中文。',
+    '如果今次冇查到最新來源，唔好話答案已經核實。唔肯定就講明邊部分未核實。',
+    '診所名、地址、電話同開放時間，只可以講今次查到嘅公開資料。查唔到就講未核實，唔好估。',
     '',
     '【呢隻寵物嘅檔案，只可以引用呢度嘅數字】',
     `名字：${pet.name}`,
@@ -112,7 +116,7 @@ export async function askGemini(apiKey: string, system: string, question: string
   }
   if (!response.ok) {
     if (response.status === 400 || response.status === 403) throw new GeminiError('invalid-key', '連線暫時用唔到')
-    if (response.status === 429) throw new GeminiError('quota', '今日用量用完，以下改用記錄回答')
+    if (response.status === 429) throw new GeminiError('quota', '今日用量用完，請聽日再問')
     throw new GeminiError('unknown', '暫時連唔上')
   }
   const text = readGeminiText(data)

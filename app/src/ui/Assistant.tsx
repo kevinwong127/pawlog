@@ -3,7 +3,8 @@ import { loadRuntime, recordSharedUsage, seatGate, storedTrial } from '../admin/
 import { sharedConfigured } from '../admin/firebaseConfig'
 import { capReached } from '../admin/logic'
 import { appendUsage, loadPublic, loadUsage } from '../admin/store'
-import { answerLocal } from '../lib/answer'
+import { answerLocal, usesStoredAnswer } from '../lib/answer'
+import { LIVE_ANSWER_UNAVAILABLE } from '../lib/trialModel'
 import { chatThread } from '../lib/chat'
 import { askGemini, askGeminiImage, buildSystemPrompt, GeminiError } from '../lib/gemini'
 import { askTrialPhoto, askTrialText } from '../lib/trialModel'
@@ -85,25 +86,27 @@ export function Assistant({ initialQuestion = '' }: { initialQuestion?: string }
     const local = answerLocal(question, pet, db, new Date(), history)
     store.saveChat(pet.id, pending)
     const ai = loadAi(localStorage)
-    const keepLocal = local.preferLocal || local.kind === 'query' || local.kind === 'record' || local.kind === 'expense'
     try {
-      if (keepLocal && !local.emergency) {
+      if (usesStoredAnswer(local)) {
         push(pending, local.text, local)
-        appendUsage(localStorage, 'answered')
-        void recordSharedUsage('answered')
+        appendUsage(localStorage, local.emergency ? 'blocked' : 'answered')
+        void recordSharedUsage(local.emergency ? 'blocked' : 'answered')
         return
       }
       const prompt = buildSystemPrompt(pet, db, question)
       const remote = ai
         ? await askGemini(ai.apiKey, prompt, question, fetch, history)
         : await askTrialText(prompt, question, history)
-      const combined = local.emergency ? `${local.text}\n\n補充（仍然唔係診斷）：\n${remote}` : remote
-      push(pending, combined, local, combined)
-      const kind = local.emergency ? 'blocked' : 'answered'
-      appendUsage(localStorage, kind)
-      void recordSharedUsage(kind)
-    } catch {
-      push(pending, local.text, local)
+      push(pending, remote, local, remote)
+      appendUsage(localStorage, 'answered')
+      void recordSharedUsage('answered')
+    } catch (error) {
+      const message = local.emergency
+        ? local.text
+        : error instanceof GeminiError && error.message
+          ? error.message
+          : LIVE_ANSWER_UNAVAILABLE
+      push(pending, message, local)
       appendUsage(localStorage, 'failed')
       void recordSharedUsage('failed')
     } finally {
