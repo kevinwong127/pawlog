@@ -484,7 +484,16 @@ textarea { min-height: 96px; resize: vertical; }
 }
 .nav button svg { width: 22px; height: 22px; }
 .grecaptcha-badge {
-  bottom: calc(72px + env(safe-area-inset-bottom)) !important;
+  width: 46px !important;
+  height: 46px !important;
+  overflow: hidden !important;
+  right: 8px !important;
+  bottom: calc(74px + env(safe-area-inset-bottom)) !important;
+  box-shadow: none !important;
+}
+.grecaptcha-badge iframe {
+  transform: scale(0.64) !important;
+  transform-origin: left top !important;
 }
 .nav button.active {
   color: var(--accent);
