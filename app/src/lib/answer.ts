@@ -23,6 +23,11 @@ export interface LocalReply {
   preferLocal?: boolean
 }
 
+/** Record, diary, expense, medication-file, and emergency replies stay on this device. */
+export function usesStoredAnswer(reply: LocalReply) {
+  return reply.emergency || reply.kind === 'query' || reply.kind === 'record' || reply.kind === 'expense' || reply.kind === 'care'
+}
+
 const DISCLAIMER = '以下係參考資訊，唔能夠取代獸醫診斷，我亦唔會幫你確診。'
 
 function medLine(pet: Pet) {

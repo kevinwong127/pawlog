@@ -142,7 +142,7 @@ function AdvancedConnect() {
       <label>連線碼<input type="password" autoComplete="off" value={draft} onChange={(event) => setDraft(event.target.value)} /></label>
       <div className="row">
         <button className="btn secondary" type="submit">儲存</button>
-        {saved ? <button className="btn danger" type="button" onClick={() => { saveAi(localStorage, null); setNote('已移除。助手會繼續根據記錄回答。') }}>移除</button> : null}
+        {saved ? <button className="btn danger" type="button" onClick={() => { saveAi(localStorage, null); setNote('已移除。') }}>移除</button> : null}
         <button className="btn quiet" type="button" onClick={() => setOpen(false)}>收起</button>
       </div>
       {note ? <p>{note}</p> : null}

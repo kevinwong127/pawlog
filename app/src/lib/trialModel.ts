@@ -4,6 +4,8 @@ import { GeminiError } from './gemini'
 const TEXT_MODEL = 'gemini-2.5-flash'
 const IMAGE_MODEL = 'gemini-2.5-flash-image'
 
+export const LIVE_ANSWER_UNAVAILABLE = '而家未能取得最新答案。請一陣再試。呢條唔會用預先寫好嘅答案代替。'
+
 function modelUrl(model: string) {
   return `https://firebasevertexai.googleapis.com/v1beta/projects/${firebaseConfig.projectId}/locations/us-central1/publishers/google/models/${model}:generateContent`
 }
@@ -60,7 +62,7 @@ async function generate(model: string, body: unknown, timeoutMs: number, fetchIm
       body: JSON.stringify(body),
     })
   } catch {
-    throw new GeminiError('network', '暫時連唔上')
+    throw new GeminiError('network', LIVE_ANSWER_UNAVAILABLE)
   } finally {
     clearTimeout(timer)
   }
@@ -85,25 +87,59 @@ function readImage(data: { candidates?: { content?: { parts?: { thought?: boolea
   return ''
 }
 
-function fail(status: number) {
-  if (status === 429) throw new GeminiError('quota', '今日用量用完，以下改用記錄回答')
-  throw new GeminiError('unknown', '暫時連唔上')
+function sourceLines(data: { candidates?: { groundingMetadata?: { groundingChunks?: { web?: { title?: string; uri?: string } }[] } }[] }) {
+  const chunks = data.candidates?.[0]?.groundingMetadata?.groundingChunks ?? []
+  const lines = chunks
+    .map((chunk) => {
+      const title = chunk.web?.title?.trim()
+      const uri = chunk.web?.uri?.trim()
+      if (title && uri) return `${title} ${uri}`
+      return title || uri || ''
+    })
+    .filter(Boolean)
+  return [...new Set(lines)].slice(0, 5)
 }
 
-export async function askTrialText(system: string, question: string, history: { role: string; text: string }[] = [], fetchImpl: typeof fetch = fetch) {
+function fail(status: number) {
+  if (status === 429) throw new GeminiError('quota', '今日用量用完，請聽日再問')
+  throw new GeminiError('unknown', LIVE_ANSWER_UNAVAILABLE)
+}
+
+function textBody(system: string, question: string, history: { role: string; text: string }[], grounded: boolean) {
   const contents = [
     ...history.slice(-12).map((turn) => ({ role: turn.role === 'assistant' ? 'model' : 'user', parts: [{ text: turn.text.slice(0, 2000) }] })),
     { role: 'user', parts: [{ text: question }] },
   ]
-  const response = await generate(TEXT_MODEL, {
+  return {
     system_instruction: { parts: [{ text: system }] },
     contents,
     generationConfig: { temperature: 0.4, maxOutputTokens: 2048 },
-  }, 30000, fetchImpl)
-  const data = await response.json().catch(() => ({}))
+    ...(grounded ? { tools: [{ googleSearch: {} }] } : {}),
+  }
+}
+
+function groundingRejected(status: number, message: string) {
+  return status === 400 && /googleSearch|google_search|tool|ground/i.test(message)
+}
+
+export async function askTrialText(system: string, question: string, history: { role: string; text: string }[] = [], fetchImpl: typeof fetch = fetch) {
+  let grounded = true
+  let response = await generate(TEXT_MODEL, textBody(system, question, history, true), 30000, fetchImpl)
+  let data = await response.json().catch(() => ({})) as {
+    error?: { message?: string }
+    candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] }; groundingMetadata?: { groundingChunks?: { web?: { title?: string; uri?: string } }[] } }[]
+  }
+  if (!response.ok && groundingRejected(response.status, data.error?.message ?? '')) {
+    grounded = false
+    response = await generate(TEXT_MODEL, textBody(system, question, history, false), 30000, fetchImpl)
+    data = await response.json().catch(() => ({})) as typeof data
+  }
   if (!response.ok) fail(response.status)
   const text = readText(data)
   if (!text) throw new GeminiError('unknown', '暫時冇回應，請再試一次')
+  const sources = grounded ? sourceLines(data) : []
+  if (sources.length) return `${text}\n\n參考來源：\n${sources.join('\n')}`
+  if (!grounded) return `${text}\n\n今次未能用最新網上資料核對，以上未當已核實。`
   return text
 }
 
