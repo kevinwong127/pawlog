@@ -79,6 +79,13 @@ export function Profile({ onNotify }: { onNotify: () => void }) {
       <FeedbackBox />
       <AdvancedConnect />
       <p className="muted" style={{ marginTop: 12 }}>資料留喺呢部機。已經有嘅寵物唔會被更新洗走；淨係「示範」先可以一次過清除。</p>
+      <p className="recaptcha-note">
+        本網站受 reCAPTCHA 保護，並適用 Google{' '}
+        <a href="https://policies.google.com/privacy" target="_blank" rel="noreferrer">私隱政策</a>
+        及
+        <a href="https://policies.google.com/terms" target="_blank" rel="noreferrer">服務條款</a>
+        。
+      </p>
     </div>
   )
 }
