@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { loadRuntime, recordSharedUsage, seatGate, storedTrial } from '../admin/cloud'
 import { sharedConfigured } from '../admin/firebaseConfig'
 import { capReached } from '../admin/logic'
@@ -37,10 +37,19 @@ export function Assistant({ initialQuestion = '' }: { initialQuestion?: string }
   const [appetite, setAppetite] = useState('食少')
   const [photoCard, setPhotoCard] = useState<{ title: string; lines: string[]; apply: () => void } | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
-
-  if (!active) return null
+  const logEndRef = useRef<HTMLDivElement>(null)
   const pet = active
-  const messages = chatThread(db, pet.id)
+  const messages = pet ? chatThread(db, pet.id) : []
+  const latestId = messages.at(-1)?.id ?? ''
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      logEndRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [latestId, busy, messages.length])
+
+  if (!pet) return null
   const suggestions = [
     '灣仔有寵物醫院嗎？',
     `${active.name} 食緊咩藥？要注意咩？`,
@@ -52,7 +61,7 @@ export function Assistant({ initialQuestion = '' }: { initialQuestion?: string }
 
   async function send(raw: string) {
     const question = raw.trim()
-    if (!question || busy) return
+    if (!pet || !question || busy) return
     setText('')
     setBusy(true)
     const history = messages.map((turn) => ({ role: turn.role, text: turn.text }))
@@ -115,11 +124,13 @@ export function Assistant({ initialQuestion = '' }: { initialQuestion?: string }
   }
 
   function push(base: ChatTurn[], textOut: string, local: { emergency?: boolean; draft?: ChatTurn['draft'] }, archived = textOut) {
+    if (!pet) return
     const message: ChatTurn = { id: uid('chat-'), petId: pet.id, role: 'assistant', text: textOut, emergency: local.emergency, draft: local.draft }
     store.recordExchange(pet.id, [...base, message], base[base.length - 1]?.text ?? '', archived)
   }
 
   async function readPhoto(file: File) {
+    if (!pet) return
     const ai = loadAi(localStorage)
     setHint('')
     setBusy(true)
@@ -254,6 +265,7 @@ export function Assistant({ initialQuestion = '' }: { initialQuestion?: string }
             {message.saved ? <p className="muted">已寫入</p> : null}
           </article>
         ))}
+        <div ref={logEndRef} className="assistant-log-end" data-testid="assistant-log-end" />
       </div>
       <form className="assistant-compose" onSubmit={(event) => { event.preventDefault(); send(text) }}>
         <label>問 {active.name}
