@@ -139,7 +139,6 @@ export async function askTrialText(system: string, question: string, history: { 
   if (!text) throw new GeminiError('unknown', '暫時冇回應，請再試一次')
   const sources = grounded ? sourceLines(data) : []
   if (sources.length) return `${text}\n\n參考來源：\n${sources.join('\n')}`
-  if (!grounded) return `${text}\n\n今次未能用最新網上資料核對，以上未當已核實。`
   return text
 }
 
