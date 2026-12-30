@@ -9,7 +9,8 @@ describe('trial model', () => {
     expect(text).toBe('要帶水')
     const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit]
     expect(url).toContain('firebasevertexai.googleapis.com')
-    expect(url).toContain('projects/kevin-455a3/')
+    expect(url).toContain('projects/kevin-455a3/models/gemini-3.5-flash-lite:generateContent')
+    expect(url).not.toContain('locations/us-central1')
     expect(url).not.toContain('generativelanguage.googleapis.com')
     const headers = init.headers as Record<string, string>
     expect(headers['x-goog-api-key']).toBeTruthy()
@@ -31,5 +32,15 @@ describe('trial model', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(2)
     const second = JSON.parse(String((fetchImpl.mock.calls[1] as unknown as [string, RequestInit])[1].body)) as { tools?: unknown }
     expect(second.tools).toBeUndefined()
+  })
+
+  it('still returns the live answer when search grounding is over quota', async () => {
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: { message: 'quota exceeded' } }), { status: 429 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '狗夜晚咳要睇獸醫' }] } }] }), { status: 200 }))
+    const text = await askTrialText('安全規則', '狗夜晚咳', [], fetchImpl as unknown as typeof fetch)
+    expect(text).toContain('狗夜晚咳要睇獸醫')
+    expect(text).toContain('未當已核實')
+    expect(fetchImpl).toHaveBeenCalledTimes(2)
   })
 })

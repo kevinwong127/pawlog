@@ -1,13 +1,13 @@
 import { firebaseConfig, appCheckSiteKey } from '../admin/firebaseConfig'
 import { GeminiError } from './gemini'
 
-const TEXT_MODEL = 'gemini-2.5-flash'
+const TEXT_MODEL = 'gemini-3.5-flash-lite'
 const IMAGE_MODEL = 'gemini-2.5-flash-image'
 
 export const LIVE_ANSWER_UNAVAILABLE = '而家未能取得最新答案。請一陣再試。呢條唔會用預先寫好嘅答案代替。'
 
 function modelUrl(model: string) {
-  return `https://firebasevertexai.googleapis.com/v1beta/projects/${firebaseConfig.projectId}/locations/us-central1/publishers/google/models/${model}:generateContent`
+  return `https://firebasevertexai.googleapis.com/v1beta/projects/${firebaseConfig.projectId}/models/${model}:generateContent`
 }
 
 async function appCheckToken(): Promise<string> {
@@ -118,8 +118,8 @@ function textBody(system: string, question: string, history: { role: string; tex
   }
 }
 
-function groundingRejected(status: number, message: string) {
-  return status === 400 && /googleSearch|google_search|tool|ground/i.test(message)
+function groundingUnavailable(status: number, message: string) {
+  return status === 429 || (status === 400 && /googleSearch|google_search|tool|ground/i.test(message))
 }
 
 export async function askTrialText(system: string, question: string, history: { role: string; text: string }[] = [], fetchImpl: typeof fetch = fetch) {
@@ -129,7 +129,7 @@ export async function askTrialText(system: string, question: string, history: { 
     error?: { message?: string }
     candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] }; groundingMetadata?: { groundingChunks?: { web?: { title?: string; uri?: string } }[] } }[]
   }
-  if (!response.ok && groundingRejected(response.status, data.error?.message ?? '')) {
+  if (!response.ok && groundingUnavailable(response.status, data.error?.message ?? '')) {
     grounded = false
     response = await generate(TEXT_MODEL, textBody(system, question, history, false), 30000, fetchImpl)
     data = await response.json().catch(() => ({})) as typeof data
