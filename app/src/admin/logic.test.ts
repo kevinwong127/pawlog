@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { can, capReached, demoOverview, hashPassphrase, idleExpired, summarizeUsage, activeAnnouncements, feedbackRows, openFeedbackCount, usageByPerson, mergeTrialRoster, personExperience, verifyPassphrase } from './logic'
+import { can, capReached, demoOverview, hashPassphrase, idleExpired, summarizeUsage, activeAnnouncements, feedbackRows, openFeedbackCount, usageByPerson, mergeTrialRoster, personExperience, userConsentRows, verifyPassphrase } from './logic'
 import type { Kv } from '../lib/storage'
 import { emptyAdmin, loadAdmin, loadPublic, projectPublic, saveAdmin } from './store'
 
@@ -107,6 +107,13 @@ describe('admin access and notices', () => {
     expect(loaded.accounts[0].passHash).not.toBe('secret-pass')
     const checked = await verifyPassphrase('secret-pass', 's', loaded.accounts[0].passHash)
     expect(checked.ok).toBe(true)
+    expect(userConsentRows(
+      [{ seatId: 'device-1', label: '裝置 1', agreed: true, version: '2026-12-31', acceptedAt: '2026-12-31T02:00:00.000Z' }],
+      [{ id: 'u1', at: now.toISOString(), kind: 'answered', seatId: 'device-2', label: '裝置 2' }],
+    )).toEqual([
+      { seatId: 'device-1', label: '裝置 1', agreed: true, version: '2026-12-31', acceptedAt: '2026-12-31T02:00:00.000Z' },
+      { seatId: 'device-2', label: '裝置 2', agreed: false, version: '', acceptedAt: '' },
+    ])
     expect(checked.upgraded?.startsWith('pbkdf2$')).toBe(true)
     expect((await verifyPassphrase('secret-pass', 's', checked.upgraded ?? '')).ok).toBe(true)
     expect((await verifyPassphrase('wrong-pass', 's', loaded.accounts[0].passHash)).ok).toBe(false)

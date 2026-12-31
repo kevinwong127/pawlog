@@ -9,7 +9,10 @@ import { submitFeedback as submitLocalFeedback } from '../admin/AdminApp'
 import { submitFeedback as submitSharedFeedback, submitPrivacy } from '../admin/cloud'
 import { BackupPanel } from './BackupPanel'
 import { loadAi, saveAi } from '../lib/storage'
+import { PLATFORM_DISCLAIMER, TERMS_OF_USE } from '../lib/terms'
 import { useStore } from '../store'
+import { LegalDoc } from './LegalDoc'
+import { LegalLinks } from './LegalLinks'
 
 export function Profile({ onNotify }: { onNotify: () => void }) {
   const { db, active, setActiveId, saveMeds, dismissDemo, addPet } = useStore()
@@ -17,6 +20,10 @@ export function Profile({ onNotify }: { onNotify: () => void }) {
   const [permission, setPermission] = useState(notifyPermission())
   const [name, setName] = useState('')
   const [species, setSpecies] = useState<Species>('dog')
+  const [legal, setLegal] = useState<'terms' | 'disclaimer' | null>(null)
+
+  if (legal === 'terms') return <LegalDoc title="使用條款" body={TERMS_OF_USE} onClose={() => setLegal(null)} />
+  if (legal === 'disclaimer') return <LegalDoc title="平台免責聲明" body={PLATFORM_DISCLAIMER} onClose={() => setLegal(null)} />
 
   return (
     <div>
@@ -79,6 +86,7 @@ export function Profile({ onNotify }: { onNotify: () => void }) {
       <FeedbackBox />
       <AdvancedConnect />
       <p className="muted" style={{ marginTop: 12 }}>資料留喺呢部機。已經有嘅寵物唔會被更新洗走；淨係「示範」先可以一次過清除。</p>
+      <LegalLinks showAcceptance testIdPrefix="profile" onOpen={setLegal} />
       <p className="recaptcha-note">
         本網站受 reCAPTCHA 保護，並適用 Google{' '}
         <a href="https://policies.google.com/privacy" target="_blank" rel="noreferrer">私隱政策</a>

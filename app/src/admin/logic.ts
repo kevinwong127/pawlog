@@ -113,6 +113,51 @@ export function idleExpired(lastActive: number, idleMinutes: number, now = Date.
   return now - lastActive > minutes * 60 * 1000
 }
 
+export interface ConsentRecord {
+  seatId: string
+  label: string
+  agreed: boolean
+  version: string
+  acceptedAt: string
+}
+
+export interface UserConsentRow {
+  seatId: string
+  label: string
+  agreed: boolean
+  version: string
+  acceptedAt: string
+}
+
+export function userConsentRows(
+  consents: ConsentRecord[],
+  events: UsageEvent[] = [],
+): UserConsentRow[] {
+  const rows = new Map<string, UserConsentRow>()
+  for (const consent of consents) {
+    if (!consent.seatId) continue
+    rows.set(consent.seatId, {
+      seatId: consent.seatId,
+      label: consent.label || consent.seatId,
+      agreed: Boolean(consent.agreed),
+      version: consent.version || '',
+      acceptedAt: consent.acceptedAt || '',
+    })
+  }
+  for (const event of events) {
+    const seatId = event.seatId || ''
+    if (!seatId || rows.has(seatId)) continue
+    rows.set(seatId, {
+      seatId,
+      label: event.label || seatId,
+      agreed: false,
+      version: '',
+      acceptedAt: '',
+    })
+  }
+  return [...rows.values()]
+}
+
 export function usageByPerson(events: UsageEvent[], now = new Date()) {
   const today = localDay(now)
   const month = today.slice(0, 7)

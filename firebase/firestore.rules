@@ -115,6 +115,31 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    function consentShape() {
+      return request.resource.data.keys().hasOnly(['seatId', 'label', 'agreed', 'version', 'acceptedAt'])
+        && request.resource.data.agreed == true
+        && request.resource.data.seatId is string
+        && request.resource.data.seatId.size() > 0
+        && request.resource.data.seatId.size() < 80
+        && request.resource.data.label is string
+        && request.resource.data.label.size() < 40
+        && request.resource.data.version is string
+        && request.resource.data.version.size() > 0
+        && request.resource.data.version.size() < 40
+        && request.resource.data.acceptedAt is string
+        && request.resource.data.acceptedAt.size() > 0
+        && request.resource.data.acceptedAt.size() < 40;
+    }
+
+    match /consents/{id} {
+      allow create, update: if signedIn()
+        && consentShape()
+        && request.resource.data.seatId == id
+        && (knownTrialSeat() || thisDevice());
+      allow read: if isOwner();
+      allow delete: if false;
+    }
+
     match /privacyRequests/{id} {
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['at', 'kind', 'status', 'outcome', 'seatId'])

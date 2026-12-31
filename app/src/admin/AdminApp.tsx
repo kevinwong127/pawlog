@@ -14,12 +14,15 @@ import {
   summarizeUsage,
   verifyPassphrase,
   usageByPerson,
+  userConsentRows,
   type AdminRole,
+  type ConsentRecord,
   type FeedbackStatus,
   type UsageEvent,
 } from './logic'
+import { formatAcceptedAt, loadTermsAcceptance } from '../lib/terms'
 import { sharedConfigured } from './firebaseConfig'
-import { connectOwner, loadOwnerSnapshot, ownerReady, saveAnnouncement, saveRuntime, saveSeat, updateFeedback, updatePrivacy, updateSeat, type SharedFeedback, type SharedPrivacy } from './cloud'
+import { connectOwner, loadOwnerSnapshot, ownerReady, saveAnnouncement, saveRuntime, saveSeat, updateFeedback, updatePrivacy, updateSeat, type SharedConsent, type SharedFeedback, type SharedPrivacy } from './cloud'
 import { plainText, type SeatRecord } from './trial'
 import {
   APP_UPDATED,
@@ -37,10 +40,11 @@ import {
   type TrialSeat,
 } from './store'
 
-type Section = 'overview' | 'seats' | 'usage' | 'safety' | 'announce' | 'feedback' | 'version' | 'privacy' | 'access'
+type Section = 'overview' | 'users' | 'seats' | 'usage' | 'safety' | 'announce' | 'feedback' | 'version' | 'privacy' | 'access'
 
 const NAV: { id: Section; label: string }[] = [
   { id: 'overview', label: '概況' },
+  { id: 'users', label: '用戶名單' },
   { id: 'seats', label: '試用名單' },
   { id: 'usage', label: '助手用量' },
   { id: 'safety', label: '答案安全' },
@@ -64,6 +68,7 @@ export function AdminApp({ onExit }: { onExit: () => void }) {
   const [sharedEvents, setSharedEvents] = useState<UsageEvent[] | null>(null)
   const [sharedNotes, setSharedNotes] = useState<SharedFeedback[] | null>(null)
   const [sharedPrivacy, setSharedPrivacy] = useState<SharedPrivacy[] | null>(null)
+  const [sharedConsents, setSharedConsents] = useState<SharedConsent[] | null>(null)
   const [now, setNow] = useState(() => Date.now())
 
   useEffect(() => {
@@ -82,6 +87,7 @@ export function AdminApp({ onExit }: { onExit: () => void }) {
     setSharedEvents(snapshot.events)
     setSharedNotes(snapshot.notes)
     setSharedPrivacy(snapshot.privacy)
+    setSharedConsents(snapshot.consents)
     if (!snapshot.seats) return
     const local = loadAdmin(localStorage)
     const merged = mergeTrialRoster(local.seats, snapshot.seats)
@@ -151,7 +157,7 @@ export function AdminApp({ onExit }: { onExit: () => void }) {
         <div>
           <p className="mast-kicker">智絆</p>
           <h1>管理</h1>
-          <p className="muted">{linked ? '試用者嘅用量、試用碼、公告同意見會集中顯示。毛孩病歷同對話唔會上傳。' : '管理鎖只係呢部機。未連接時睇唔到其他用戶。'}</p>
+          <p className="muted">{linked ? '試用者嘅用量、同意紀錄、試用碼、公告同意見會集中顯示。毛孩病歷同對話唔會上傳。' : '管理鎖只係呢部機。未連接時睇唔到其他用戶。'}</p>
         </div>
         <div className="row">
           <span className="pill">{ROLE_LABEL[role]} · {session.name}</span>
@@ -168,6 +174,7 @@ export function AdminApp({ onExit }: { onExit: () => void }) {
         ))}
       </nav>
       {section === 'overview' ? <Overview db={db} preview={preview} onPreview={setPreview} events={sharedEvents} notes={sharedNotes} linked={linked} /> : null}
+      {section === 'users' ? <Users linked={linked} consents={sharedConsents} events={sharedEvents} /> : null}
       {section === 'seats' ? <Seats db={db} role={role} onSave={commit} linked={linked} events={sharedEvents} notes={sharedNotes} preview={preview} /> : null}
       {section === 'usage' ? <Usage db={db} role={role} onSave={commit} events={sharedEvents} linked={linked} /> : null}
       {section === 'safety' ? <Safety events={sharedEvents} /> : null}
@@ -292,6 +299,34 @@ function Overview({ db, preview, onPreview, events, notes, linked }: { db: Admin
 
 function Metric({ label, value }: { label: string; value: string }) {
   return <div className="metric"><span>{label}</span><strong>{value}</strong></div>
+}
+
+function Users({ linked, consents, events }: { linked: boolean; consents: SharedConsent[] | null; events: UsageEvent[] | null }) {
+  const local = loadTermsAcceptance(localStorage)
+  const localRow: ConsentRecord = {
+    seatId: 'local',
+    label: '呢部機',
+    agreed: Boolean(local),
+    version: local?.version ?? '',
+    acceptedAt: local?.acceptedAt ?? '',
+  }
+  const rows = linked
+    ? userConsentRows(consents ?? [], events ?? [])
+    : [localRow]
+  return (
+    <section className="stack" data-testid="admin-users">
+      <h2>用戶名單</h2>
+      <p className="muted">{linked ? '只顯示裝置或舊邀請碼、是否已同意、條款版本同時間。唔會顯示毛孩紀錄、相片或對話。' : '未連接其他用戶。下面只係呢部機的同意紀錄。連接之後先見到其他用戶有沒有同意。'}</p>
+      {rows.length === 0 ? <p className="muted" data-testid="admin-users-empty">未有用戶同意紀錄。</p> : rows.map((row) => (
+        <article className="card" key={row.seatId} data-testid="admin-user-row">
+          <strong>{row.label}</strong>
+          <p className="muted">{row.seatId.startsWith('PL-') ? `碼 ${row.seatId}` : row.seatId === 'local' ? '呢部機' : '按裝置分開'}</p>
+          <p data-testid="admin-user-consent">{row.agreed ? '已同意' : '未見同意紀錄'}</p>
+          {row.agreed ? <p>版本 {row.version || '未有'} · {row.acceptedAt ? formatAcceptedAt(row.acceptedAt) : '未有時間'}</p> : null}
+        </article>
+      ))}
+    </section>
+  )
 }
 
 function Seats({ db, role, onSave, linked, events, notes, preview }: { db: AdminDb; role: AdminRole; onSave: (db: AdminDb, action: string) => void; linked: boolean; events: UsageEvent[] | null; notes: SharedFeedback[] | null; preview: boolean }) {

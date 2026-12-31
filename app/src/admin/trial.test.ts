@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { judgeSeat, markDevice, overCap, usageBody, usageBodyKeys, feedbackBody, distinctSeatIds, plainText, type SeatRecord } from './trial'
+import { consentBody, consentBodyKeys, judgeSeat, markDevice, overCap, usageBody, usageBodyKeys, feedbackBody, distinctSeatIds, plainText, type SeatRecord } from './trial'
 
 const now = new Date(2026, 11, 16, 10, 0, 0)
 
@@ -45,5 +45,12 @@ describe('trial seats', () => {
       { at: now.toISOString(), seatId: 'PL-ZZZ' },
     ], now).size).toBe(2)
     expect(overCap(seat({ today: '2026-12-16', todayCount: 3 }), 3, now)).toBe(true)
+  })
+
+  it('records only consent flag, version, and time for admin', () => {
+    const body = consentBody('deviceABC123', '裝置 ABC1', '2026-12-31', '2026-12-31T02:00:00.000Z')
+    expect(Object.keys(body).sort()).toEqual([...consentBodyKeys()].sort())
+    expect(body.agreed).toBe(true)
+    expect(JSON.stringify(body)).not.toMatch(/photo|便便|病歷|question|chat/)
   })
 })

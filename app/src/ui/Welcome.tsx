@@ -1,7 +1,10 @@
 import { useState } from 'react'
 import { useStore } from '../store'
 import { SPECIES, type Species } from '../lib/types'
+import { PLATFORM_DISCLAIMER, TERMS_OF_USE } from '../lib/terms'
 import { BackupPanel } from './BackupPanel'
+import { LegalDoc } from './LegalDoc'
+import { LegalLinks } from './LegalLinks'
 
 export function Welcome({ initialCreate = false }: { initialCreate?: boolean }) {
   const { db, addPet, replaceDb } = useStore()
@@ -13,6 +16,22 @@ export function Welcome({ initialCreate = false }: { initialCreate?: boolean }) 
   const [sex, setSex] = useState<'female' | 'male' | ''>('')
   const [conditions, setConditions] = useState('')
   const [error, setError] = useState('')
+  const [legal, setLegal] = useState<'terms' | 'disclaimer' | null>(null)
+
+  if (legal === 'terms') {
+    return (
+      <main className="app welcome">
+        <LegalDoc title="使用條款" body={TERMS_OF_USE} onClose={() => setLegal(null)} />
+      </main>
+    )
+  }
+  if (legal === 'disclaimer') {
+    return (
+      <main className="app welcome">
+        <LegalDoc title="平台免責聲明" body={PLATFORM_DISCLAIMER} onClose={() => setLegal(null)} />
+      </main>
+    )
+  }
 
   return (
     <main className="app welcome" data-testid="welcome">
@@ -30,6 +49,7 @@ export function Welcome({ initialCreate = false }: { initialCreate?: boolean }) 
             <span className="choice-go">開始</span>
           </button>
           <BackupPanel db={db} onApply={replaceDb} />
+          <LegalLinks showAcceptance onOpen={setLegal} />
         </>
       ) : (
         <form
@@ -74,6 +94,7 @@ export function Welcome({ initialCreate = false }: { initialCreate?: boolean }) 
           </div>
         </form>
       )}
+      {create ? <LegalLinks showAcceptance onOpen={setLegal} /> : null}
     </main>
   )
 }
