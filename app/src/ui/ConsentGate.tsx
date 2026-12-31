@@ -25,8 +25,8 @@ export function ConsentGate({ onAgree }: { onAgree: () => void }) {
     <main className="app consent" data-testid="consent-gate">
       <header className="hero">
         <p className="mast-kicker">智絆 Pawlog</p>
-        <h1>使用前請同意</h1>
-        <p>請先閱讀使用條款及平台免責聲明。未同意之前，不能使用本應用。</p>
+        <h1>登記前請同意</h1>
+        <p>請先閱讀使用條款及平台免責聲明。未同意之前，不能登記或使用本應用。</p>
       </header>
       <section className="card stack">
         <p>本應用是試用中的寵物照顧紀錄及資訊工具，不是獸醫服務，也不能取代持牌獸醫。助手、相片及語音結果可能有錯。你須自行負責毛孩照顧、所作決定、輸入資料及備份。</p>

@@ -12,6 +12,7 @@ import { loadAi, saveAi } from '../lib/storage'
 import { PLATFORM_DISCLAIMER, TERMS_OF_USE } from '../lib/terms'
 import { useStore } from '../store'
 import { LegalDoc } from './LegalDoc'
+import { LegalLinks } from './LegalLinks'
 
 export function Profile({ onNotify }: { onNotify: () => void }) {
   const { db, active, setActiveId, saveMeds, dismissDemo, addPet } = useStore()
@@ -85,12 +86,7 @@ export function Profile({ onNotify }: { onNotify: () => void }) {
       <FeedbackBox />
       <AdvancedConnect />
       <p className="muted" style={{ marginTop: 12 }}>資料留喺呢部機。已經有嘅寵物唔會被更新洗走；淨係「示範」先可以一次過清除。</p>
-      <section className="card stack">
-        <h2>條款及聲明</h2>
-        <p className="muted">同意之後仍可在此再閱讀使用條款及平台免責聲明。</p>
-        <button className="btn secondary" type="button" data-testid="profile-terms" onClick={() => setLegal('terms')}>使用條款</button>
-        <button className="btn secondary" type="button" data-testid="profile-disclaimer" onClick={() => setLegal('disclaimer')}>平台免責聲明</button>
-      </section>
+      <LegalLinks showAcceptance testIdPrefix="profile" onOpen={setLegal} />
       <p className="recaptcha-note">
         本網站受 reCAPTCHA 保護，並適用 Google{' '}
         <a href="https://policies.google.com/privacy" target="_blank" rel="noreferrer">私隱政策</a>

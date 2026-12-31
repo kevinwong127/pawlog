@@ -4,7 +4,8 @@ import { nextUpcoming, openDoseAlerts } from './lib/meds'
 import { readNotifyLog, registerWorker, scheduleUpcoming, setDueBadge, showMedNotification, notifyPermission, writeNotifyLog } from './lib/notify'
 import { decodeShare, type Snapshot } from './lib/share'
 import { saveAi } from './lib/storage'
-import { hasAcceptedCurrentTerms, saveTermsAcceptance } from './lib/terms'
+import { hasAcceptedCurrentTerms, loadTermsAcceptance, saveTermsAcceptance } from './lib/terms'
+import { submitSharedConsent } from './admin/cloud'
 import { useStore } from './store'
 import { AdminApp, isAdminHash } from './admin/AdminApp'
 import { listAnnouncements, loadRuntime } from './admin/cloud'
@@ -64,6 +65,12 @@ export function App() {
   const [notice, setNotice] = useState(() => loadPublic(localStorage))
   const [remoteNotes, setRemoteNotes] = useState<Announcement[] | null>(null)
   const [agreed, setAgreed] = useState(() => hasAcceptedCurrentTerms(localStorage))
+
+  useEffect(() => {
+    if (!agreed) return
+    const acceptance = loadTermsAcceptance(localStorage)
+    if (acceptance) void submitSharedConsent(acceptance)
+  }, [agreed])
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -132,11 +139,15 @@ export function App() {
     }
   }, [scan])
 
-  if (!agreed) {
-    return <ConsentGate onAgree={() => { saveTermsAcceptance(localStorage); setAgreed(true) }} />
-  }
   if (admin) {
     return <AdminApp onExit={() => { window.location.hash = ''; setAdmin(false) }} />
+  }
+  if (!agreed) {
+    return <ConsentGate onAgree={() => {
+      const acceptance = saveTermsAcceptance(localStorage)
+      void submitSharedConsent(acceptance)
+      setAgreed(true)
+    }} />
   }
   if (notice.maintenance) {
     return (

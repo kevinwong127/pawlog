@@ -1,7 +1,8 @@
 import { firebaseConfig, sharedConfigured } from './firebaseConfig'
 import type { Announcement, UsageKind } from './logic'
 import type { PublicNotice } from './store'
-import { countCall, feedbackBody, judgeSeat, markDevice, overCap, usageBody, type SeatRecord } from './trial'
+import { consentBody, countCall, feedbackBody, judgeSeat, markDevice, overCap, usageBody, type SeatRecord } from './trial'
+import type { TermsAcceptance } from '../lib/terms'
 
 const DEVICE_KEY = 'pawlog-device-id'
 const TRIAL_KEY = 'pawlog-trial-seat'
@@ -261,6 +262,25 @@ async function visitorIdentity(fetcher: FetchLike): Promise<{ code: string; labe
   }
 }
 
+export async function submitSharedConsent(acceptance: TermsAcceptance, fetcher: FetchLike = fetch) {
+  if (!sharedConfigured()) return false
+  const seat = await visitorIdentity(fetcher)
+  if (!seat) return false
+  const body = consentBody(seat.code, seat.label, acceptance.version, acceptance.acceptedAt)
+  const id = encodeURIComponent(seat.code)
+  const created = await authed(fetcher, 'device', `${base()}/consents?documentId=${id}`, {
+    method: 'POST',
+    body: JSON.stringify({ fields: fieldsOf(body) }),
+  })
+  if (created?.status === 200) return true
+  const mask = Object.keys(body).map((key) => `updateMask.fieldPaths=${key}`).join('&')
+  const patched = await authed(fetcher, 'device', `${base()}/consents/${id}?${mask}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ fields: fieldsOf(body) }),
+  })
+  return patched?.status === 200
+}
+
 export async function recordSharedUsage(kind: UsageKind, fetcher: FetchLike = fetch) {
   if (!sharedConfigured()) return false
   const seat = await visitorIdentity(fetcher)
@@ -343,20 +363,30 @@ export async function loadUsage(fetcher: FetchLike = fetch) {
   return result.data.map((row: { document?: { name?: string; fields?: Record<string, unknown> } }) => readDoc(row.document ?? null)).filter(Boolean)
 }
 
+export interface SharedConsent {
+  seatId: string
+  label: string
+  agreed: boolean
+  version: string
+  acceptedAt: string
+}
+
 export interface OwnerSnapshot {
   events: { id: string; at: string; kind: UsageKind; seatId: string; label: string }[]
   notes: SharedFeedback[]
   privacy: SharedPrivacy[]
+  consents: SharedConsent[]
   seats: { id: string; code: string; label: string; status: 'enabled' | 'paused'; expiresOn: string; deviceLimit: number; lastUsedAt?: string }[] | null
 }
 
 export async function loadOwnerSnapshot(fetcher: FetchLike = fetch): Promise<OwnerSnapshot | null> {
   if (!await ownerReady(fetcher)) return null
-  const [usage, notes, privacy, seats] = await Promise.all([
+  const [usage, notes, privacy, seats, consents] = await Promise.all([
     loadUsage(fetcher),
     listFeedback(fetcher),
     listPrivacy(fetcher),
     listSeats(fetcher),
+    listConsents(fetcher),
   ])
   return {
     events: (usage ?? []).flatMap((row) => row ? [{
@@ -368,6 +398,7 @@ export async function loadOwnerSnapshot(fetcher: FetchLike = fetch): Promise<Own
     }] : []),
     notes: notes ?? [],
     privacy: privacy ?? [],
+    consents: consents ?? [],
     seats: seats === null ? null : seats.map((seat) => ({
       id: seat.code,
       code: seat.code,
@@ -438,6 +469,18 @@ export interface SharedPrivacy {
 
 function listDocs(data: { documents?: { name?: string; fields?: Record<string, unknown> }[] }) {
   return (data.documents ?? []).map((doc) => readDoc(doc)).filter((row): row is { id: string } & Record<string, unknown> => Boolean(row))
+}
+
+export async function listConsents(fetcher: FetchLike = fetch): Promise<SharedConsent[] | null> {
+  const result = await authed(fetcher, 'owner', `${base()}/consents?pageSize=200`)
+  if (!result || result.status !== 200) return null
+  return listDocs(result.data as { documents?: { name?: string; fields?: Record<string, unknown> }[] }).map((row) => ({
+    seatId: String(row.seatId ?? row.id ?? ''),
+    label: String(row.label ?? ''),
+    agreed: Boolean(row.agreed),
+    version: String(row.version ?? ''),
+    acceptedAt: String(row.acceptedAt ?? ''),
+  })).filter((row) => row.seatId)
 }
 
 export async function listFeedback(fetcher: FetchLike = fetch): Promise<SharedFeedback[] | null> {

@@ -19,6 +19,7 @@ export interface SeatRecord {
 export type SeatDecision = 'ok' | 'missing' | 'paused' | 'expired' | 'full'
 
 const USAGE_KEYS = ['at', 'day', 'month', 'kind', 'seatId', 'label'] as const
+const CONSENT_KEYS = ['seatId', 'label', 'agreed', 'version', 'acceptedAt'] as const
 
 export function judgeSeat(seat: SeatRecord | null, deviceId: string, now = new Date()): SeatDecision {
   if (!seat) return 'missing'
@@ -62,6 +63,20 @@ export function usageBody(seatId: string, label: string, kind: UsageKind, now = 
 
 export function usageBodyKeys() {
   return [...USAGE_KEYS]
+}
+
+export function consentBody(seatId: string, label: string, version: string, acceptedAt: string) {
+  return {
+    seatId,
+    label: plainText(label, 40),
+    agreed: true as const,
+    version: plainText(version, 40),
+    acceptedAt,
+  }
+}
+
+export function consentBodyKeys() {
+  return [...CONSENT_KEYS]
 }
 
 export function feedbackBody(seatId: string, label: string, text: string, now = new Date()) {

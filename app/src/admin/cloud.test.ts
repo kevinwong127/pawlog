@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { connectOwner, loadOwnerSnapshot, submitFeedback, submitPrivacy } from './cloud'
+import { connectOwner, loadOwnerSnapshot, submitFeedback, submitPrivacy, submitSharedConsent } from './cloud'
 
 function json(status: number, body: unknown) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -88,6 +88,9 @@ describe('connectOwner', () => {
         return json(200, { documents: [doc('projects/p/databases/(default)/documents/feedback/f1', { at: { stringValue: '2026-12-16T02:00:00.000Z' }, text: { stringValue: '某個掣難撳' }, status: { stringValue: 'open' }, note: { stringValue: '' }, seatId: { stringValue: 'PL-A' }, label: { stringValue: '同事 A' } })] })
       }
       if (path.includes('/privacyRequests')) return json(200, { documents: [] })
+      if (path.includes('/consents')) {
+        return json(200, { documents: [{ name: 'projects/p/databases/(default)/documents/consents/deviceABC123', fields: { seatId: { stringValue: 'deviceABC123' }, label: { stringValue: '裝置 ABC1' }, agreed: { booleanValue: true }, version: { stringValue: '2026-12-31' }, acceptedAt: { stringValue: '2026-12-31T02:00:00.000Z' } } }] })
+      }
       if (path.includes('/trialCodes')) {
         return json(200, { documents: [doc('projects/p/databases/(default)/documents/trialCodes/PL-A', { label: { stringValue: '同事 A' }, status: { stringValue: 'enabled' }, expiresOn: { stringValue: '2026-12-31' }, lastUsedAt: { stringValue: '2026-12-16T01:00:00.000Z' } })] })
       }
@@ -97,6 +100,13 @@ describe('connectOwner', () => {
     expect(snapshot?.events[0].seatId).toBe('PL-A')
     expect(snapshot?.notes[0].text).toBe('某個掣難撳')
     expect(snapshot?.seats?.[0].lastUsedAt).toBe('2026-12-16T01:00:00.000Z')
+    expect(snapshot?.consents[0]).toEqual({
+      seatId: 'deviceABC123',
+      label: '裝置 ABC1',
+      agreed: true,
+      version: '2026-12-31',
+      acceptedAt: '2026-12-31T02:00:00.000Z',
+    })
   })
 
   it('accepts the first account only after both records are written', async () => {
@@ -144,5 +154,22 @@ describe('visitors without a trial code', () => {
     const privacy = fetcher.mock.calls.find(([url]) => String(url).includes('/privacyRequests'))
     const body = JSON.parse(String((privacy?.[1] as RequestInit).body)) as { fields: { seatId: { stringValue: string } } }
     expect(body.fields.seatId.stringValue).toBe('')
+  })
+
+  it('uploads only consent flag, version, and time', async () => {
+    installStorage()
+    const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).includes('accounts:signUp')) return json(200, { idToken: 'tok', refreshToken: 'ref', localId: 'deviceABC123', expiresIn: '3600' })
+      if (String(url).includes('/consents')) return json(200, { init })
+      return json(500, {})
+    })
+    await expect(submitSharedConsent({ version: '2026-12-31', acceptedAt: '2026-12-31T02:00:00.000Z' }, fetcher as unknown as typeof fetch)).resolves.toBe(true)
+    const consent = fetcher.mock.calls.find(([url]) => String(url).includes('/consents'))
+    const body = JSON.parse(String((consent?.[1] as RequestInit).body)) as { fields: Record<string, { stringValue?: string; booleanValue?: boolean }> }
+    expect(body.fields.seatId.stringValue).toBe('deviceABC123')
+    expect(body.fields.agreed.booleanValue).toBe(true)
+    expect(body.fields.version.stringValue).toBe('2026-12-31')
+    expect(body.fields.acceptedAt.stringValue).toBe('2026-12-31T02:00:00.000Z')
+    expect(JSON.stringify(body)).not.toMatch(/photo|便便|病歷|question|chat/)
   })
 })
