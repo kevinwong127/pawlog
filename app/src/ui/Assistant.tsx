@@ -264,7 +264,7 @@ export function Assistant({ initialQuestion = '' }: { initialQuestion?: string }
       </div>
       <form className="assistant-compose" onSubmit={(event) => { event.preventDefault(); send(text) }}>
         <label>問 {active.name}
-          <textarea data-testid="assistant-input" value={text} onChange={(event) => setText(event.target.value)} placeholder="例如：灣仔有寵物醫院嗎？" />
+          <textarea data-testid="assistant-input" value={text} onChange={(event) => setText(event.target.value)} placeholder="想問什麼" />
         </label>
         <button className="btn" data-testid="assistant-send" type="submit" disabled={busy}>{busy ? '諗緊…' : '送出'}</button>
       </form>
