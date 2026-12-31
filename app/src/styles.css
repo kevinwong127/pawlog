@@ -582,6 +582,7 @@ textarea { min-height: 96px; resize: vertical; }
 .assistant-tools { display: flex; gap: 8px; margin-top: 12px; }
 .assistant-tools .btn { flex: 1; min-height: 44px; padding-inline: 10px; }
 .assistant-label { margin: 14px 2px 0; color: var(--muted); font-size: 13px; font-weight: 650; }
+.assistant-caption { margin: 4px 2px 0; color: var(--muted); font-size: 12px; font-weight: 500; line-height: 1.45; }
 .assistant-log { margin-top: 8px; padding-bottom: 8px; }
 .assistant-log-end {
   height: 1px;
@@ -620,11 +621,14 @@ textarea { min-height: 96px; resize: vertical; }
 .chips button.chip-on, .chips button:active { background: var(--primary); color: var(--ink-on-primary); border-color: var(--primary); }
 .assistant-chips {
   margin-top: 8px;
-  flex-wrap: nowrap;
-  overflow-x: auto;
+  flex-wrap: wrap;
+  overflow-x: visible;
   padding-bottom: 4px;
 }
-.assistant-chips button { flex: none; }
+.assistant-chips button {
+  flex: none;
+  scroll-margin-bottom: calc(240px + env(safe-area-inset-bottom));
+}
 
 .med-edit { border-top: 1px solid var(--line); padding-top: 12px; }
 .wall { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }

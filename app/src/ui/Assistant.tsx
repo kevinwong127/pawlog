@@ -4,6 +4,7 @@ import { sharedConfigured } from '../admin/firebaseConfig'
 import { capReached } from '../admin/logic'
 import { appendUsage, loadPublic, loadUsage } from '../admin/store'
 import { answerLocal, usesStoredAnswer } from '../lib/answer'
+import { ASSISTANT_CHIP_CAPTION, assistantSuggestions } from '../lib/assistantChips'
 import { LIVE_ANSWER_UNAVAILABLE } from '../lib/trialModel'
 import { chatThread } from '../lib/chat'
 import { askGemini, askGeminiImage, buildSystemPrompt, GeminiError } from '../lib/gemini'
@@ -50,14 +51,7 @@ export function Assistant({ initialQuestion = '' }: { initialQuestion?: string }
   }, [latestId, busy, messages.length])
 
   if (!pet) return null
-  const suggestions = [
-    '灣仔有寵物醫院嗎？',
-    `${active.name} 食緊咩藥？要注意咩？`,
-    '近幾日呼吸率點？',
-    active.species === 'cat' ? '貓可以食西瓜嗎' : '狗可以食西瓜嗎',
-    '新屋企點樣幫佢適應',
-    '佢而家張口呼吸，叫唔醒',
-  ]
+  const suggestions = assistantSuggestions(active.species)
 
   async function send(raw: string) {
     const question = raw.trim()
@@ -238,7 +232,8 @@ export function Assistant({ initialQuestion = '' }: { initialQuestion?: string }
         </section>
       ) : null}
       <p className="assistant-label">可以咁問</p>
-      <div className="chips assistant-chips">
+      <p className="assistant-caption" data-testid="assistant-chip-caption">{ASSISTANT_CHIP_CAPTION}</p>
+      <div className="chips assistant-chips" data-testid="assistant-chips">
         {suggestions.map((item) => <button key={item} type="button" onClick={() => send(item)}>{item}</button>)}
       </div>
       <div className="assistant-log" data-testid="assistant-log">
