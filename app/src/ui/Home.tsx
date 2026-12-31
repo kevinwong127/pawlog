@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { cartoonFailed, cartoonKey, cartoonNote, cartoonsReady, drawPetCartoons, shrinkCartoon } from '../lib/cartoon'
-import { ageLabel } from '../lib/dates'
+import { ageLabel, formatDate } from '../lib/dates'
 import { MIMMY_TIPS } from '../lib/demo'
 import { punctuality, recentSlots, slotStateLabel, todaySlots, type SlotView } from '../lib/meds'
+import { reminderCoveredByMissingCard, yesterdayDate } from '../lib/missingLogs'
 import { smartReminders } from '../lib/reminders'
 import { recentValues } from '../lib/stats'
 import { homeTheme, petPhoto, sceneLabels } from '../lib/theme'
@@ -37,6 +38,8 @@ import leaf3 from '../assets/deco-leaf-3.png'
 import leaf4 from '../assets/deco-leaf-4.png'
 import leaf5 from '../assets/deco-leaf-5.png'
 import { Trend } from './Chart'
+import { DayPick } from './DayPick'
+import { MissingToday } from './MissingToday'
 import { PetWall } from './PetWall'
 import { WeatherCard } from './WeatherCard'
 
@@ -59,6 +62,7 @@ export function Home({ notifyReady, onOpenMeds }: { notifyReady: boolean; onOpen
   const [wall, setWall] = useState(false)
   const [quick, setQuick] = useState('')
   const [quickValue, setQuickValue] = useState('')
+  const [quickDay, setQuickDay] = useState<'today' | 'yesterday'>('today')
   if (!active) return null
   const now = new Date()
   const today = todaySlots(db, active, now)
@@ -68,7 +72,7 @@ export function Home({ notifyReady, onOpenMeds }: { notifyReady: boolean; onOpen
   const meta = speciesMeta(String(active.species))
   const weights = recentValues(db, active, 'weight', now, 120).map((row) => ({ date: row.date, value: row.value as number }))
   const breaths = recentValues(db, active, 'breath', now, 30).map((row) => ({ date: row.date, value: row.value as number }))
-  const reminders = smartReminders(active, db, now)
+  const reminders = smartReminders(active, db, now).filter((line) => !reminderCoveredByMissingCard(line))
 
   if (wall) return <PetWall onClose={() => setWall(false)} />
 
@@ -109,6 +113,7 @@ export function Home({ notifyReady, onOpenMeds }: { notifyReady: boolean; onOpen
         </section>
       </div>
       <WeatherCard />
+      <MissingToday pet={active} db={db} now={now} />
       {theme === 'dog' || theme === 'cat' ? <SceneTiles theme={theme} /> : null}
       <div className="tiles">
         <article className="tile sand"><span>體重</span><strong>{latestWeight ?? '—'}</strong><small>{latestWeight ? 'kg' : '未有記錄'}</small></article>
@@ -150,9 +155,12 @@ export function Home({ notifyReady, onOpenMeds }: { notifyReady: boolean; onOpen
           <button className="btn secondary" type="button" onClick={() => setQuick('poo')}>記便便</button>
         </div>
         {quick ? (
-          <form className="row" onSubmit={(event) => { event.preventDefault(); const numeric = Number(quickValue); if (quick !== 'poo' && !Number.isFinite(numeric)) return; addRecord({ type: quick, value: quick === 'poo' ? 1 : numeric, unit: quick === 'breath' ? '下/分鐘' : quick === 'weight' ? 'kg' : '次', note: quick === 'poo' ? quickValue : '' }); setQuick(''); setQuickValue('') }}>
-            <input value={quickValue} onChange={(event) => setQuickValue(event.target.value)} placeholder={quick === 'poo' ? '形狀顏色，例如條狀・啡色' : '數字'} />
-            <button className="btn" type="submit">儲存</button>
+          <form className="stack" onSubmit={(event) => { event.preventDefault(); const numeric = Number(quickValue); if (quick !== 'poo' && !Number.isFinite(numeric)) return; addRecord({ type: quick, value: quick === 'poo' ? 1 : numeric, unit: quick === 'breath' ? '下/分鐘' : quick === 'weight' ? 'kg' : '次', note: quick === 'poo' ? quickValue : '', date: quickDay === 'yesterday' ? yesterdayDate(now) : formatDate(now) }); setQuick(''); setQuickValue('') }}>
+            <DayPick value={quickDay} onChange={setQuickDay} testId="home-day" />
+            <div className="row">
+              <input value={quickValue} onChange={(event) => setQuickValue(event.target.value)} placeholder={quick === 'poo' ? '形狀顏色，例如條狀・啡色' : '數字'} />
+              <button className="btn" type="submit">儲存</button>
+            </div>
           </form>
         ) : null}
       </section>

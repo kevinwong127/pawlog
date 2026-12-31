@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { daysSince, formatDate } from '../lib/dates'
+import { yesterdayDate } from '../lib/missingLogs'
 import { lookupFood } from '../lib/foods'
 import { missedMeals } from '../lib/reminders'
 import { CAT_VACCINES, DOG_VACCINES, GROOM_CYCLES, RECALL_WEEKS, foodDaysLeft } from '../lib/pantry'
 import { useStore } from '../store'
 import type { FoodStock, TrainSession } from '../lib/types'
+import { DayPick } from './DayPick'
 
 const MEALS = [
   { key: '朝餐', label: '🌅 朝餐' },
@@ -26,6 +28,7 @@ export function Life({ onAsk }: { onAsk: (text: string) => void }) {
   const [attempts, setAttempts] = useState(10)
   const [successes, setSuccesses] = useState(7)
   const [note, setNote] = useState('')
+  const [day, setDay] = useState<'today' | 'yesterday'>('today')
 
   useEffect(() => {
     if (started === null) return
@@ -47,9 +50,14 @@ export function Life({ onAsk }: { onAsk: (text: string) => void }) {
   const sessions = (db.sessions as TrainSession[]).filter((row) => row.petId === active.id)
   const week = RECALL_WEEKS.find((item) => sessions.filter((row) => row.week === item.week).length < 3)?.week ?? 4
   const missed = missedMeals(active, db)
+  const recordDate = day === 'yesterday' ? yesterdayDate(now) : formatDate(now)
 
   return (
     <div data-testid="life-tab">
+      <section className="card">
+        <DayPick value={day} onChange={setDay} testId="life-day" />
+        <p className="muted">兩餐、護理、散步同召回都可以補尋日。</p>
+      </section>
       {missed ? (
         <section className="banner alert">
           連續兩餐唔食。
@@ -63,7 +71,7 @@ export function Life({ onAsk }: { onAsk: (text: string) => void }) {
             <strong>{meal.label}</strong>
             <div className="row">
               {AMOUNTS.map((amount) => (
-                <button key={amount} className="btn secondary" type="button" onClick={() => store.addRecord({ type: 'food', note: `${meal.key}：${amount}`, value: amount === '食晒' ? 100 : amount === '一半' ? 50 : 0, unit: '%' })}>{amount}</button>
+                <button key={amount} className="btn secondary" type="button" onClick={() => store.addRecord({ type: 'food', note: `${meal.key}：${amount}`, value: amount === '食晒' ? 100 : amount === '一半' ? 50 : 0, unit: '%', date: recordDate })}>{amount}</button>
               ))}
             </div>
           </div>
@@ -88,7 +96,7 @@ export function Life({ onAsk }: { onAsk: (text: string) => void }) {
                 <strong>{item.icon} {item.name}</strong>
                 <div className={due ? 'due-text' : 'muted'}>{last ? `${age} 日前 · 每 ${item.cycle} 日` : `未打卡 · 每 ${item.cycle} 日`}</div>
               </div>
-              <button className="btn secondary" type="button" onClick={() => store.addRecord({ type: 'groom', note: item.name })}>打卡</button>
+              <button className="btn secondary" type="button" onClick={() => store.addRecord({ type: 'groom', note: item.name, date: recordDate })}>打卡</button>
             </div>
           )
         })}
@@ -104,7 +112,7 @@ export function Life({ onAsk }: { onAsk: (text: string) => void }) {
         {started === null ? <button className="btn" type="button" onClick={() => setStarted(Date.now())}>開始散步</button> : (
           <button className="btn" type="button" onClick={() => {
             const minutes = Math.max(1, Math.round((Date.now() - started) / 60000))
-            store.addRecord({ type: 'walk', value: minutes, unit: '分鐘', note: '散步' })
+            store.addRecord({ type: 'walk', value: minutes, unit: '分鐘', note: '散步', date: recordDate })
             setStarted(null)
           }}>完成（{Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, '0')}）</button>
         )}
@@ -119,7 +127,7 @@ export function Life({ onAsk }: { onAsk: (text: string) => void }) {
         <label>嘗試<input inputMode="numeric" value={attempts} onChange={(event) => setAttempts(Number(event.target.value) || 0)} /></label>
         <label>成功<input inputMode="numeric" value={successes} onChange={(event) => setSuccesses(Number(event.target.value) || 0)} /></label>
         <label>備註<input value={note} onChange={(event) => setNote(event.target.value)} /></label>
-        <button className="btn" type="button" onClick={() => { store.addSession({ petId: active.id, week, attempts, successes: Math.min(successes, attempts), note }); setNote('') }}>記低今次</button>
+        <button className="btn" type="button" onClick={() => { store.addSession({ petId: active.id, week, attempts, successes: Math.min(successes, attempts), note, date: recordDate }); setNote('') }}>記低今次</button>
         {RECALL_WEEKS.map((item) => {
           const rows = sessions.filter((row) => row.week === item.week)
           const tries = rows.reduce((sum, row) => sum + row.attempts, 0)

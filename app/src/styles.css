@@ -259,6 +259,9 @@ textarea { min-height: 96px; resize: vertical; }
 }
 .banner.alert { background: var(--alert-bg); color: var(--alert-ink); border-color: #e7c8c6; }
 .banner.quiet { background: var(--quiet-bg); color: #2f3836; border-color: #d5dddb; }
+.day-pick { display: grid; gap: 8px; }
+.day-pick .btn { min-height: 44px; }
+.missing-form { margin-top: 8px; }
 .tag {
   display: inline-block;
   border-radius: 999px;
