@@ -5,6 +5,7 @@ import { readNotifyLog, registerWorker, scheduleUpcoming, setDueBadge, showMedNo
 import { decodeShare, type Snapshot } from './lib/share'
 import { saveAi } from './lib/storage'
 import { hasAcceptedCurrentTerms, loadTermsAcceptance, saveTermsAcceptance } from './lib/terms'
+import { careGapDays, markGapReminderShown, shouldShowGapReminder } from './lib/missingLogs'
 import { submitSharedConsent } from './admin/cloud'
 import { useStore } from './store'
 import { AdminApp, isAdminHash } from './admin/AdminApp'
@@ -54,7 +55,7 @@ function IconPerson() {
 }
 
 export function App() {
-  const { ok, db } = useStore()
+  const { ok, db, active } = useStore()
   const [tab, setTab] = useState<Tab>('home')
   const [notifyReady, setNotifyReady] = useState(() => notifyPermission() === 'granted')
   const [tick, setTick] = useState(0)
@@ -65,12 +66,23 @@ export function App() {
   const [notice, setNotice] = useState(() => loadPublic(localStorage))
   const [remoteNotes, setRemoteNotes] = useState<Announcement[] | null>(null)
   const [agreed, setAgreed] = useState(() => hasAcceptedCurrentTerms(localStorage))
+  const [gapNotice, setGapNotice] = useState(false)
 
   useEffect(() => {
     if (!agreed) return
     const acceptance = loadTermsAcceptance(localStorage)
     if (acceptance) void submitSharedConsent(acceptance)
   }, [agreed])
+
+  useEffect(() => {
+    if (!agreed || !ok || !active) return
+    if (!shouldShowGapReminder(active, db)) {
+      setGapNotice(false)
+      return
+    }
+    setGapNotice(true)
+    markGapReminderShown(active, db)
+  }, [agreed, ok, active, db])
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -179,6 +191,13 @@ export function App() {
         <button className="btn secondary" type="button" data-testid="open-search" onClick={() => setSearch(true)}>搜功能</button>
       </header>
       {notices.map((item) => <section className="banner" key={item.id}><strong>{item.title}</strong><p>{item.body}</p></section>)}
+      {gapNotice && active ? (
+        <section className="banner quiet" data-testid="gap-reminder">
+          <strong>有幾日未記低</strong>
+          <p>{active.name} 已經 {careGapDays(active, db)} 日未有照顧紀錄。得閒補返尋日或者今日一筆就得，唔使一次過補晒。</p>
+          <button className="btn secondary" type="button" data-testid="gap-reminder-close" onClick={() => setGapNotice(false)}>知道喇</button>
+        </section>
+      ) : null}
       {search ? <SearchSheet onClose={() => setSearch(false)} onOpen={(next) => { setTab(next); setSearch(false) }} /> : null}
       {tab === 'home' ? <Home notifyReady={notifyReady} onOpenMeds={() => setTab('profile')} /> : null}
       {tab === 'health' ? <Health /> : null}

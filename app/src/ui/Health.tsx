@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { addDays, formatDate, startOfDay } from '../lib/dates'
+import { yesterdayDate } from '../lib/missingLogs'
 import { CAT_VACCINES, DOG_VACCINES } from '../lib/pantry'
 import { chineseReport, monitorRows, referralLetter, buildVetSnapshot } from '../lib/share'
 import { dailySeries } from '../lib/stats'
 import { RECORD_LABEL } from '../lib/types'
 import { useStore } from '../store'
 import { Trend } from './Chart'
+import { DayPick } from './DayPick'
 
 const TYPES = [
   { type: 'weight', label: '體重', unit: 'kg' },
@@ -44,6 +46,7 @@ export function Health() {
   const [english, setEnglish] = useState(false)
   const [copied, setCopied] = useState('')
   const [pane, setPane] = useState<'overview' | 'log' | 'follow'>('overview')
+  const [day, setDay] = useState<'today' | 'yesterday'>('today')
   if (!active) return null
   const now = new Date()
   const selected = TYPES.find((item) => item.type === type) ?? TYPES[0]
@@ -74,7 +77,7 @@ export function Health() {
         event.preventDefault()
         const numeric = value.trim() === '' ? undefined : Number(value)
         if (value.trim() !== '' && !Number.isFinite(numeric)) return
-        store.addRecord({ type, value: numeric, unit: selected.unit || undefined, note })
+        store.addRecord({ type, value: numeric, unit: selected.unit || undefined, note, date: day === 'yesterday' ? yesterdayDate(now) : formatDate(now) })
         setValue('')
         setNote('')
       }}>
@@ -83,6 +86,8 @@ export function Health() {
           <button className="btn secondary" type="button" data-testid="copy-yesterday" onClick={() => setCopied(store.copyYesterday() ? '已複製尋日' : '尋日未有記錄')}>複製尋日</button>
         </div>
         {copied ? <p className="muted">{copied}</p> : null}
+        <DayPick value={day} onChange={setDay} testId="health-day" />
+        <p className="muted">遲記都可以補尋日，唔會擋住。</p>
         <label>類型
           <select value={type} onChange={(event) => setType(event.target.value)}>
             {TYPES.map((item) => <option key={item.type} value={item.type}>{item.label}</option>)}
